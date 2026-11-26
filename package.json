@@ -1,0 +1,46 @@
+{
+  "name": "workstation",
+  "productName": "Workstation",
+  "version": "0.1.0",
+  "description": "Personal multi-account Gmail + web apps desktop wrapper",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dir --arm64 && codesign --force --deep --sign - --identifier local.jorge.workstation dist/mac-arm64/Workstation.app"
+  },
+  "build": {
+    "appId": "local.jorge.workstation",
+    "productName": "Workstation",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Workstation needs the microphone for calls and huddles in your web apps.",
+        "NSCameraUsageDescription": "Workstation needs the camera for video calls and huddles in your web apps.",
+        "NSAudioCaptureUsageDescription": "Workstation shares system audio when you share your screen in a call."
+      }
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Jorge"
+}

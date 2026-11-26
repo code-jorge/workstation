@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https: data:; font-src 'self'"
+    />
+    <title>Workstation</title>
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body>
+    <!-- Sidebar, top to bottom: workspaces / flexible gap / active workspace's apps + "+" / divider / Settings -->
+    <aside id="sidebar">
+      <div class="traffic-lights"></div>
+      <nav id="spaces" aria-label="Workspaces"></nav>
+      <div class="gap"></div>
+      <nav id="apps" aria-label="Apps"></nav>
+      <button id="add-app" class="tile ghost" title="Add an app to this workspace">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+      <hr class="divider" />
+      <button id="open-settings" class="tile plain" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+          />
+        </svg>
+      </button>
+    </aside>
+
+    <main>
+      <header id="topbar">
+        <div class="nav-buttons">
+          <button data-nav="back" title="Back (⌘[)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          <button data-nav="forward" title="Forward (⌘])">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+          </button>
+          <button data-nav="reload" title="Reload (⌘R)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+          </button>
+        </div>
+        <div id="crumb"></div>
+        <div class="spacer"></div>
+        <div id="switcher" class="switcher" role="tablist"></div>
+      </header>
+
+      <section id="stage">
+        <div id="placeholder" class="placeholder">Loading…</div>
+        <div id="empty" class="placeholder" hidden>
+          <h1>Workstation</h1>
+          <p>A workspace is one Google account: its Gmail, its Calendar and the apps you add to it, all sharing one sign-in.</p>
+          <button class="primary" data-action="add-space">Add your first workspace</button>
+        </div>
+        <div id="settings" hidden></div>
+      </section>
+    </main>
+
+    <div id="modal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true"></div>
+    </div>
+
+    <script src="shell.js"></script>
+  </body>
+</html>

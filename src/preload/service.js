@@ -1,0 +1,308 @@
+'use strict';
+// Preload for every remote service view and its popups. Runs sandboxed in an
+// isolated world; it must stay a single file (sandboxed preloads cannot
+// require local modules).
+//
+// 1. Patches the page's main world:
+//    - navigator.userAgentData gains the "Google Chrome" brand (matches the UA
+//      and Sec-CH-UA headers set in the main process).
+//    - window.Notification / showNotification are wrapped so that
+//      notifications are forced silent when this Space/app has sound off, and
+//      so that a click focuses the app and switches to this view.
+//    - Short notification chimes the page plays itself (Slack, WhatsApp) are
+//      muted while sound is off. See isChime() for the exact heuristic.
+// 2. Computes the unread badge for the service and reports it over IPC.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const info = ipcRenderer.sendSync('ws:hello') || {};
+let soundOn = info.sound !== false;
+ipcRenderer.on('ws:sound', (_e, value) => {
+  soundOn = !!value;
+});
+
+const bridge = {
+  soundOn: () => soundOn,
+  notificationClicked: () => ipcRenderer.send('ws:notification-click'),
+};
+
+function mainWorldPatch(bridge, chromeMajor) {
+  if (window.__wsPatched) return;
+  Object.defineProperty(window, '__wsPatched', { value: true });
+
+  // Make patched functions print as native code, like the originals.
+  const patched = new WeakSet();
+  const nativeToString = Function.prototype.toString;
+  const toString = function toString() {
+    if (patched.has(this)) return `function ${this.name || ''}() { [native code] }`;
+    return nativeToString.call(this);
+  };
+  patched.add(toString);
+  Function.prototype.toString = toString;
+  const mark = (fn, name) => {
+    try {
+      Object.defineProperty(fn, 'name', { value: name });
+    } catch {}
+    patched.add(fn);
+    return fn;
+  };
+
+  // --- Client hints: add the Google Chrome brand -------------------------
+  try {
+    const uad = navigator.userAgentData;
+    const BRAND = 'Google Chrome';
+    // Not on Google's sign-in hosts: they get Electron's honest identity (main/ua.js).
+    const signIn = /^accounts\.(google|youtube)\.com$/.test(location.hostname);
+    if (uad && !signIn && !uad.brands.some((b) => b.brand === BRAND)) {
+      const proto = Object.getPrototypeOf(uad);
+      const withBrand = (list, version) => [...list.map((b) => ({ brand: b.brand, version: b.version })), { brand: BRAND, version }];
+      const brands = withBrand(uad.brands, chromeMajor);
+      const brandsGetter = mark(function () {
+        return brands.map((b) => ({ ...b }));
+      }, 'get brands');
+      Object.defineProperty(proto, 'brands', { get: brandsGetter, configurable: true, enumerable: true });
+      const origGHEV = proto.getHighEntropyValues;
+      proto.getHighEntropyValues = mark(function getHighEntropyValues(hints) {
+        return origGHEV.call(this, hints).then((v) => {
+          const out = { ...v, brands: brands.map((b) => ({ ...b })) };
+          if (v.fullVersionList) out.fullVersionList = withBrand(v.fullVersionList, v.uaFullVersion || `${chromeMajor}.0.0.0`);
+          return out;
+        });
+      }, 'getHighEntropyValues');
+      const origToJSON = proto.toJSON;
+      if (origToJSON) {
+        proto.toJSON = mark(function toJSON() {
+          return { ...origToJSON.call(this), brands: brands.map((b) => ({ ...b })) };
+        }, 'toJSON');
+      }
+    }
+  } catch {}
+
+  // --- Notifications ------------------------------------------------------
+  const silenceIfMuted = (options) => {
+    const opts = Object.assign({}, options || {});
+    if (!bridge.soundOn()) opts.silent = true;
+    return opts;
+  };
+  const OrigNotification = window.Notification;
+  if (OrigNotification) {
+    class Notification extends OrigNotification {
+      constructor(title, options) {
+        super(title, silenceIfMuted(options));
+        this.addEventListener('click', () => {
+          try {
+            bridge.notificationClicked();
+          } catch {}
+        });
+      }
+    }
+    mark(Notification, 'Notification');
+    window.Notification = Notification;
+  }
+  if (window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype.showNotification) {
+    const orig = ServiceWorkerRegistration.prototype.showNotification;
+    ServiceWorkerRegistration.prototype.showNotification = mark(function showNotification(title, options) {
+      return orig.call(this, title, silenceIfMuted(options));
+    }, 'showNotification');
+  }
+
+  // --- Page-played notification chimes ------------------------------------
+  // Muted only while sound is off, and only for audio that looks like a chime:
+  //  * <audio>/Audio() objects NOT attached to the document, with an http(s)
+  //    or data: source (not blob:/MediaStream). Calls (WebRTC) use srcObject;
+  //    voice notes and videos use blob: URLs or attached elements, so they
+  //    keep playing.
+  //  * Web Audio buffer sources shorter than 4 s that do not loop. Call audio
+  //    is a MediaStream source, not a buffer, so it is unaffected.
+  const isChime = (el) => {
+    if (!(el instanceof HTMLAudioElement) || el.srcObject || el.isConnected) return false;
+    const src = el.currentSrc || el.src || '';
+    return /^(https?:|data:)/.test(src);
+  };
+  const origPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = mark(function play() {
+    try {
+      if (!bridge.soundOn() && isChime(this)) {
+        this.muted = true;
+        this.__wsMuted = true;
+      } else if (this.__wsMuted) {
+        this.muted = false;
+        this.__wsMuted = false;
+      }
+    } catch {}
+    return origPlay.apply(this, arguments);
+  }, 'play');
+  if (window.AudioBufferSourceNode) {
+    const origStart = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = mark(function start() {
+      const result = origStart.apply(this, arguments);
+      try {
+        if (!bridge.soundOn() && this.buffer && !this.loop && this.buffer.duration < 4) this.stop();
+      } catch {}
+      return result;
+    }, 'start');
+  }
+}
+
+try {
+  contextBridge.executeInMainWorld({ func: mainWorldPatch, args: [bridge, process.versions.chrome.split('.')[0]] });
+} catch (err) {
+  console.error('[workstation] main-world patch failed', err);
+}
+
+// --- Badges ----------------------------------------------------------------
+// Selectors follow ferdium/ferdium-recipes (gmail, slack, whatsapp),
+// with the page title as a fallback where the service puts a count there.
+const parseCount = (text) => {
+  const n = Number.parseInt(String(text || '').replace(/[^\d]/g, ''), 10);
+  return Number.isFinite(n) ? n : 0;
+};
+const titleCount = (re = /^\((\d[\d,.\s]*)\)/) => {
+  const m = document.title.match(re);
+  return m ? parseCount(m[1]) : null;
+};
+
+const strategies = {
+  gmail() {
+    // Inbox unread: DOM (fast) first, the Atom feed (robust, fetched in this
+    // Space's session) when the inbox link is not found, then the title.
+    let atom = null;
+    let lastAtom = 0;
+    const pollAtom = async () => {
+      if (location.hostname !== 'mail.google.com') return;
+      lastAtom = Date.now();
+      try {
+        const m = location.pathname.match(/\/mail\/u\/(\d+)/);
+        const res = await fetch(`${location.origin}/mail/u/${m ? m[1] : 0}/feed/atom`, { credentials: 'include', cache: 'no-store' });
+        if (!res.ok) return;
+        const fm = (await res.text()).match(/<fullcount>(\d+)<\/fullcount>/);
+        if (fm) atom = Number(fm[1]);
+      } catch {}
+    };
+    return () => {
+      if (Date.now() - lastAtom > 60000) pollAtom();
+      const inbox = document.querySelector('.J-Ke.n0');
+      const holder = inbox && inbox.parentNode && inbox.parentNode.parentNode;
+      if (holder) {
+        const el = holder.querySelector('.bsU');
+        // "12" or, with some inbox types, "3:12" (important:total) -> first number.
+        return { count: el ? parseCount(el.textContent.split(':')[0]) : 0 };
+      }
+      if (atom !== null) return { count: atom };
+      return { count: titleCount(/\((\d[\d,.\s]*)\)/) || 0 };
+    };
+  },
+
+  slack() {
+    const UNREAD = '.p-channel_sidebar__channel--unread:not(.p-channel_sidebar__channel--muted)';
+    const DIRECT =
+      `${UNREAD} .p-channel_sidebar__badge, .p-channel_sidebar__link--unread:not([data-sidebar-link-id="Punreads"])` +
+      ':not([data-sidebar-link-id="Pdrafts"]):not([data-sidebar-link-id="Pdms"]):not([data-sidebar-link-id="Ppaid-benefits"])';
+    return () => {
+      const direct = [...document.querySelectorAll(DIRECT)];
+      const count = direct.reduce((sum, el) => sum + (parseCount(el.textContent) || 1), 0);
+      const indirect = document.querySelectorAll(UNREAD).length - direct.length;
+      return { count, dot: indirect > 0 || /^\*/.test(document.title) };
+    };
+  },
+
+  whatsapp() {
+    // WhatsApp Web keeps chats in IndexedDB "model-storage"; sum unreadCount
+    // of non-archived, non-muted chats (muted ones only light the dot).
+    let db = null;
+    let opening = false;
+    let last = null;
+    const refresh = async () => {
+      if (!db) {
+        if (opening) return;
+        opening = true;
+        try {
+          const dbs = await indexedDB.databases();
+          if (dbs.some((d) => d.name === 'model-storage')) {
+            const req = indexedDB.open('model-storage');
+            req.onsuccess = () => {
+              db = req.result;
+              db.onversionchange = () => {
+                db.close();
+                db = null;
+              };
+            };
+          }
+        } catch {}
+        opening = false;
+        return;
+      }
+      try {
+        const req = db.transaction('chat', 'readonly').objectStore('chat').getAll();
+        req.onsuccess = () => {
+          let unread = 0;
+          let muted = 0;
+          for (const chat of req.result || []) {
+            if (chat.unreadCount > 0 && !chat.archive) {
+              if (chat.muteExpiration != 0 || chat.isAutoMuted) muted += chat.unreadCount;
+              else unread += chat.unreadCount;
+            }
+          }
+          last = { count: unread, dot: muted > 0 };
+        };
+      } catch {
+        db = null;
+      }
+    };
+    return () => {
+      refresh();
+      if (last) return last;
+      return { count: titleCount() || 0 };
+    };
+  },
+
+  title() {
+    return () => ({ count: titleCount() || 0 });
+  },
+};
+
+// --- Space avatar ------------------------------------------------------------
+// Gmail's account button (top right) holds the signed-in account's picture.
+// Its link carries the address in aria-label, which is language-independent.
+if (!info.popup && info.badge === 'gmail') {
+  let lastAvatar = '';
+  const findAvatar = () => {
+    if (location.hostname !== 'mail.google.com') return;
+    const img = document.querySelector(
+      'a[href*="accounts.google.com/SignOutOptions"] img, a[aria-label*="@"][href*="accounts.google.com"] img, img.gbii',
+    );
+    const src = img && (img.currentSrc || img.src);
+    if (!src || !/^https:/.test(src)) return;
+    // Ask for a sharper picture than the 32px one in the page.
+    const url = src.replace(/=s\d+(-[a-z0-9-]+)*$/i, '=s128-c');
+    if (url !== lastAvatar) {
+      lastAvatar = url;
+      ipcRenderer.send('ws:avatar', url);
+    }
+  };
+  window.addEventListener('DOMContentLoaded', () => {
+    findAvatar();
+    setInterval(findAvatar, 5000);
+  });
+}
+
+if (!info.popup && info.badge && strategies[info.badge]) {
+  const compute = strategies[info.badge]();
+  let prev = '';
+  const tick = () => {
+    let badge;
+    try {
+      badge = compute();
+    } catch {
+      return;
+    }
+    const sig = `${badge.count}|${badge.dot ? 1 : 0}`;
+    if (sig !== prev) {
+      prev = sig;
+      ipcRenderer.send('ws:badge', badge);
+    }
+  };
+  window.addEventListener('DOMContentLoaded', () => {
+    tick();
+    setInterval(tick, 2000);
+  });
+}

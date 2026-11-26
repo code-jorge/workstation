@@ -1,0 +1,921 @@
+:root {
+  --sidebar-w: 72px;
+  --topbar-h: 52px;
+  --rail-bg: #1f2024;
+  --rail-fg: #c9cbd1;
+  --rail-hover: #2d2f35;
+  --rail-line: #3a3c43;
+  --badge: #e5484d;
+  --accent: #4f7cff;
+  --bg: #ffffff;
+  --bg-soft: #f4f5f7;
+  --fg: #1d1f23;
+  --fg-muted: #6b6f78;
+  --line: #e3e5e9;
+  --danger: #c93a3f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1b1f;
+    --bg-soft: #24262b;
+    --fg: #e8e9ec;
+    --fg-muted: #9a9ea8;
+    --line: #34363d;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+body {
+  display: flex;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Sidebar ---------- */
+#sidebar {
+  width: var(--sidebar-w);
+  flex: none;
+  height: 100%;
+  background: var(--rail-bg);
+  color: var(--rail-fg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 10px;
+}
+.traffic-lights {
+  height: 40px;
+  width: 100%;
+  flex: none;
+  -webkit-app-region: drag;
+}
+#spaces {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  padding-top: 4px;
+}
+.gap {
+  flex: 1 1 0;
+  min-height: 12px;
+  width: 100%;
+  -webkit-app-region: drag;
+}
+/* Apps scroll instead of pushing Settings off-screen. */
+#apps {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 0;
+}
+#apps::-webkit-scrollbar {
+  display: none;
+}
+#add-app {
+  flex: none;
+  margin-top: 16px;
+}
+.divider {
+  flex: none;
+  width: 36px;
+  border: 0;
+  border-top: 1px solid var(--rail-line);
+  margin: 10px 0;
+}
+
+.tile {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  transition: transform 0.08s ease;
+}
+.tile:active {
+  transform: scale(0.95);
+}
+.tile.plain:hover,
+.tile.ghost:hover {
+  background: var(--rail-hover);
+}
+.tile.ghost {
+  width: 36px;
+  height: 36px;
+  border: 1.5px dashed var(--rail-line);
+  color: #8d9099;
+}
+.tile.ghost svg {
+  width: 16px;
+  height: 16px;
+}
+.tile.space {
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+.tile.app {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.tile .face {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 600;
+}
+.face.photo img,
+.preview.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tile.app .face.icon {
+  background: #fff;
+}
+.tile.app .face img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.tile:not(.active) .face {
+  opacity: 0.72;
+}
+.tile:hover .face {
+  opacity: 1;
+}
+.tile.active::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  /* the Space's own colour (set per tile for Spaces, on #sidebar for its apps) */
+  background: var(--space-color, #fff);
+}
+/* Every Space avatar carries a thin ring in its colour; the selected one a bold ring. */
+.tile.space .face {
+  box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 3px color-mix(in srgb, var(--space-color, #fff) 55%, transparent);
+}
+.tile.space.active .face {
+  box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4.5px var(--space-color, #fff);
+}
+.badge {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--badge);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--rail-bg);
+  pointer-events: none;
+}
+.badge.dot {
+  min-width: 10px;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  top: -2px;
+  right: -2px;
+  background: #c9cbd1;
+}
+.badge.dot.others {
+  top: auto;
+  bottom: -2px;
+  background: var(--badge);
+}
+.mute-mark {
+  position: absolute;
+  left: -4px;
+  bottom: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--rail-bg);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.mute-mark svg {
+  width: 11px;
+  height: 11px;
+  stroke: #9a9ea8;
+}
+
+/* ---------- Top bar ---------- */
+main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+#topbar {
+  height: var(--topbar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+  -webkit-app-region: drag;
+}
+#topbar button,
+#topbar .switcher {
+  -webkit-app-region: no-drag;
+}
+#crumb {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 30%;
+}
+.switcher {
+  display: flex;
+  gap: 4px;
+}
+.switcher button {
+  position: relative;
+  border: 0;
+  background: transparent;
+  width: 40px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-muted);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.switcher svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.switcher svg .fill {
+  fill: currentColor;
+  stroke: none;
+}
+.switcher button:hover {
+  background: var(--line);
+  color: var(--accent);
+}
+.switcher button:active {
+  transform: scale(0.94);
+}
+.switcher button.on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.switcher .count {
+  position: absolute;
+  top: 1px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--badge);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg-soft);
+}
+.spacer {
+  flex: 1;
+}
+.nav-buttons {
+  display: flex;
+  gap: 2px;
+}
+.nav-buttons button {
+  border: 0;
+  background: transparent;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-muted);
+}
+.nav-buttons button:hover {
+  background: var(--line);
+  color: var(--fg);
+}
+.nav-buttons svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* ---------- Stage (behind the web views) ---------- */
+#stage {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-muted);
+  text-align: center;
+  padding: 24px;
+}
+.placeholder h1 {
+  color: var(--fg);
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.placeholder p {
+  max-width: 420px;
+  margin: 0 0 18px;
+}
+
+button.primary,
+button.secondary,
+button.danger {
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 14px;
+  font-weight: 500;
+}
+button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+button.secondary {
+  background: var(--line);
+}
+button.danger {
+  background: transparent;
+  color: var(--danger);
+}
+button.danger:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+/* ---------- Settings ---------- */
+#settings {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--bg);
+  padding: 24px 32px 48px 60px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#settings .head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
+}
+#settings h1 {
+  font-size: 20px;
+  margin: 0;
+}
+#settings h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+  margin: 26px 0 10px;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+  flex: 1;
+  min-width: 0;
+  max-width: 720px;
+  background: var(--bg-soft);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.row + .row {
+  margin-top: 10px;
+}
+.card .preview {
+  width: 56px;
+  height: 56px;
+  font-size: 22px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 600;
+}
+input[type='text'] {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+input.name {
+  width: 200px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  max-width: 230px;
+}
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  transition: transform 0.08s ease;
+}
+.swatch:hover {
+  transform: scale(1.12);
+}
+.swatch.on {
+  box-shadow: 0 0 0 2px var(--bg-soft), 0 0 0 4px var(--fg);
+}
+.sheet .swatch.on {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+}
+/* Custom colour: a rainbow swatch with the native picker stretched invisibly over it. */
+.swatch.custom {
+  position: relative;
+  overflow: hidden;
+  display: inline-block;
+  background: conic-gradient(#f44, #fc3, #4d4, #3cf, #55f, #e4e, #f44);
+}
+.swatch.custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.grip {
+  flex: none;
+  width: 22px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-muted);
+  border-radius: 5px;
+  cursor: grab;
+}
+.grip:hover {
+  background: var(--line);
+  color: var(--fg);
+}
+.grip:active {
+  cursor: grabbing;
+}
+.grip svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: none;
+}
+.icon-btn.trash {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.icon-btn.trash svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon-btn.trash:hover {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+button.primary.destructive {
+  background: var(--danger);
+}
+label.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--fg-muted);
+}
+/* Checkbox drawn as a switch. */
+.toggle input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg-muted) 45%, transparent);
+  transition: background 0.15s ease;
+}
+.toggle input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+.toggle input:checked {
+  background: var(--accent);
+}
+.toggle input:checked::after {
+  transform: translateX(14px);
+}
+.toggle input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ws-name {
+  font-size: 17px;
+  font-weight: 600;
+  min-width: 0;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card .row + .row {
+  margin-top: 14px;
+}
+.icon-btn.edit {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.icon-btn.edit svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.7;
+}
+.icon-btn.edit:hover {
+  color: var(--fg);
+}
+button.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+}
+button.with-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+.apps-list .add-app.with-icon {
+  display: inline-flex;
+}
+.apps-list {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.app-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+.app-row .label {
+  min-width: 140px;
+}
+.app-row img,
+.app-row .mini {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.app-row .mini {
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  color: #fff;
+  font-weight: 700;
+}
+.note {
+  color: var(--fg-muted);
+  max-width: 720px;
+}
+.icon-btn {
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.icon-btn:hover {
+  background: var(--line);
+}
+
+/* ---------- Modal ---------- */
+#modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  z-index: 10;
+}
+.sheet {
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 12px;
+  padding: 20px 22px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+.sheet h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+.sheet .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+.sheet .field {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--fg-muted);
+}
+.sheet .field input {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+}
+.catalogue {
+  display: grid;
+  gap: 8px;
+}
+.catalogue button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  border-radius: 9px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.catalogue button:hover {
+  border-color: var(--accent);
+}
+.catalogue .mini {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  overflow: hidden;
+}
+.catalogue .mini img {
+  width: 26px;
+  height: 26px;
+  background: #fff;
+}
+
+/* ---------- Pointer cursor on everything clickable ---------- */
+button:not(:disabled),
+[role='tab'],
+label.toggle,
+label.toggle input,
+.swatch,
+.tile {
+  cursor: pointer;
+}
+
+/* ---------- Settings: tabs ---------- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+.tabs button {
+  border: 0;
+  background: transparent;
+  padding: 9px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--fg-muted);
+  font-weight: 500;
+  border-radius: 6px 6px 0 0;
+}
+.tabs button:hover {
+  color: var(--fg);
+  background: var(--bg-soft);
+}
+.tabs button.on {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+
+/* ---------- Settings: workspace list ---------- */
+.space-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+/* The reorder handle sits outside the card, in the left gutter. */
+.space-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-left: -36px;
+}
+.space-row > .grip {
+  width: 28px;
+  height: 44px;
+  margin-top: 22px;
+}
+.space-row.dragging,
+.app-row.dragging,
+.tile.dragging {
+  opacity: 0.35;
+}
+.apps-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.app-row {
+  border-radius: 6px;
+}
+.grip.small {
+  width: 18px;
+  height: 28px;
+  margin-left: -4px;
+}
+.grip.small svg {
+  width: 14px;
+  height: 14px;
+}
+.icon-btn.trash.small {
+  width: 30px;
+  height: 30px;
+}
+.icon-btn.trash.small svg {
+  width: 17px;
+  height: 17px;
+}
+.apps-list .note.empty {
+  margin: 4px 0 0;
+}
+.apps-list .add-app {
+  display: block;
+  margin-top: 12px;
+}
+#drop-line {
+  position: fixed;
+  z-index: 1000;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+#sidebar ~ #drop-line,
+#drop-line {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* ---------- Settings: About ---------- */
+.tab-body.about {
+  max-width: 680px;
+}
+.about h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+.about {
+  margin-bottom: 24px;
+}
+.about p {
+  margin: 0 0 8px;
+  color: var(--fg-muted);
+  line-height: 1.5;
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  align-items: center;
+}
+.shortcut {
+  display: contents;
+  color: var(--fg-muted);
+}
+.keys {
+  display: inline-flex;
+  gap: 3px;
+}
+kbd {
+  font: inherit;
+  font-size: 12px;
+  min-width: 22px;
+  padding: 2px 6px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg-soft);
+  color: var(--fg);
+}
