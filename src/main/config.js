@@ -18,6 +18,7 @@ function defaults() {
     active: { spaceId: null, key: 'mail' },
     window: { width: 1360, height: 880 },
     favicons: {},
+    removedSpaces: [], // IDs whose session directory is deleted at the next start
   };
 }
 
@@ -50,6 +51,8 @@ function load() {
   if (!isObject(data.active)) data.active = d.active;
   if (!isObject(data.window)) data.window = d.window;
   if (!isObject(data.favicons)) data.favicons = d.favicons;
+  // These become directory names: accept only what newId() produces.
+  data.removedSpaces = Array.isArray(data.removedSpaces) ? data.removedSpaces.filter((id) => typeof id === 'string' && /^[0-9a-f]{8}$/.test(id)) : [];
   for (const s of data.spaces) {
     if (typeof s.name !== 'string') s.name = 'Workspace';
     s.apps = Array.isArray(s.apps) ? s.apps.filter((a) => isObject(a) && typeof a.id === 'string' && typeof a.type === 'string') : [];

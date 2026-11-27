@@ -177,6 +177,8 @@ const resumable = (service, url) => !!service.resume && service.resume.test(url)
 
 const MAX_RETRIES = 5; // 15 s, 30 s, 1 min, 2 min, 4 min
 const RETRY_BASE_MS = 15000;
+const MAX_CRASHES = 4; // renderer crashes within CRASH_WINDOW_MS: reload after 2 s, 4 s, 8 s, 16 s
+const CRASH_WINDOW_MS = 5 * 60000;
 
 function create(spaceId, serviceKey, service) {
   const key = keyOf(spaceId, serviceKey);
@@ -240,7 +242,18 @@ function create(spaceId, serviceKey, service) {
   });
   wc.on('render-process-gone', (_e, details) => {
     console.error(`[view ${key}] renderer gone: ${details.reason}`);
-    if (details.reason !== 'clean-exit') setTimeout(() => !wc.isDestroyed() && wc.reload(), 2000);
+    if (details.reason === 'clean-exit') return;
+    // Reload with a growing delay, and give up on a page that keeps crashing
+    // (the user can still reload it by hand).
+    const now = Date.now();
+    entry.crashes = (entry.crashes || []).filter((t) => now - t < CRASH_WINDOW_MS);
+    entry.crashes.push(now);
+    clearTimeout(entry.retry);
+    if (entry.crashes.length > MAX_CRASHES) {
+      console.error(`[view ${key}] crashed ${entry.crashes.length} times in a row; not reloading`);
+      return;
+    }
+    entry.retry = setTimeout(() => !wc.isDestroyed() && wc.reload(), 2000 * 2 ** (entry.crashes.length - 1));
   });
   if (process.env.WORKSTATION_DEBUG) {
     wc.on('console-message', (e) => console.log(`[view ${key} console] ${e.message}`));

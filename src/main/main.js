@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const fs = require('node:fs');
 const { app, BrowserWindow, ipcMain, Menu, dialog, screen, session } = require('electron');
 const { USER_AGENT } = require('./ua');
 
@@ -18,6 +19,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const config = require('./config');
 const views = require('./views');
+const sessions = require('./sessions');
 const hybrid = require('./hybrid');
 const { APPS, SPACE_SERVICES, findService } = require('../catalogue');
 
@@ -35,6 +37,16 @@ const badges = {}; // view key -> { count, dot }
 const spaceById = (id) => cfg.spaces.find((s) => s.id === id);
 const appById = (space, appId) => space && space.apps.find((a) => a.id === appId);
 const isSpaceService = (key) => SPACE_SERVICES.some((s) => s.id === key);
+
+// An app whose type has left the catalogue has no service; it still has a label.
+const appName = (a) => a.name || (findService(a.type) || {}).name || a.type;
+
+function focusWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
 
 function serviceFor(space, key) {
   if (isSpaceService(key)) return findService(key);
@@ -186,9 +198,7 @@ const viewHooks = {
   },
   onNotificationClick(entry) {
     if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
+    focusWindow();
     app.focus({ steal: true });
     reveal(entry.spaceId, entry.serviceKey);
   },
@@ -260,7 +270,10 @@ async function removeSpace(spaceId) {
     delete badges[vk];
   }
   cfg.spaces = cfg.spaces.filter((s) => s !== space);
-  const ses = session.fromPartition(`persist:space-${spaceId}`);
+  // Chromium keeps the session's files open until quit; the emptied directory
+  // is deleted at the next start (sweepRemovedSpaces).
+  cfg.removedSpaces.push(spaceId);
+  const ses = session.fromPartition(sessions.partitionFor(spaceId));
   await ses.clearStorageData().catch(() => {});
   await ses.clearCache().catch(() => {});
   if (cfg.active.spaceId === spaceId) {
@@ -273,28 +286,22 @@ async function removeSpace(spaceId) {
   return true;
 }
 
-// Moves a Space to position `toIndex` (drag & drop in Settings).
-function reorderSpace(spaceId, toIndex) {
-  const i = cfg.spaces.findIndex((s) => s.id === spaceId);
-  const j = Math.max(0, Math.min(cfg.spaces.length - 1, Number.parseInt(toIndex, 10) || 0));
+// Moves the item with `id` to position `toIndex` in `list` (drag & drop).
+function reorder(list, id, toIndex) {
+  const i = list.findIndex((x) => x.id === id);
+  const j = Math.max(0, Math.min(list.length - 1, Number.parseInt(toIndex, 10) || 0));
   if (i < 0 || i === j) return;
-  const [s] = cfg.spaces.splice(i, 1);
-  cfg.spaces.splice(j, 0, s);
+  const [item] = list.splice(i, 1);
+  list.splice(j, 0, item);
   config.save();
   pushState();
 }
 
-// Moves an app to position `toIndex` within its Space (drag & drop).
+const reorderSpace = (spaceId, toIndex) => reorder(cfg.spaces, spaceId, toIndex);
+
 function reorderApp(spaceId, appId, toIndex) {
   const space = spaceById(spaceId);
-  if (!space) return;
-  const i = space.apps.findIndex((a) => a.id === appId);
-  const j = Math.max(0, Math.min(space.apps.length - 1, Number.parseInt(toIndex, 10) || 0));
-  if (i < 0 || i === j) return;
-  const [a] = space.apps.splice(i, 1);
-  space.apps.splice(j, 0, a);
-  config.save();
-  pushState();
+  if (space) reorder(space.apps, appId, toIndex);
 }
 
 function addApp(spaceId, type) {
@@ -323,7 +330,7 @@ async function removeApp(spaceId, appId) {
   const space = spaceById(spaceId);
   const a = appById(space, appId);
   if (!a) return false;
-  const label = a.name || findService(a.type).name;
+  const label = appName(a);
   if (!(await confirm(`Remove ${label} from “${space.name}”?`, 'You can add it again later; the workspace stays signed in to it.', 'Remove'))) return false;
   if (!space.apps.includes(a)) return false;
   const vk = views.keyOf(spaceId, appId);
@@ -381,7 +388,7 @@ function contextMenu(spaceId, key) {
     const a = appById(space, key);
     if (!a) return;
     template = [
-      { label: a.name || findService(a.type).name, enabled: false },
+      { label: appName(a), enabled: false },
       {
         label: space.sound === false ? 'Notification sounds (workspace is muted)' : 'Notification sounds',
         type: 'checkbox',
@@ -462,9 +469,7 @@ function createWindow() {
   const toShell = (channel, payload) => win && !win.isDestroyed() && win.webContents.send(channel, payload);
   hybrid.init({
     open(payload) {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
+      focusWindow();
       toShell('shell:passkey', payload);
     },
     update: (payload) => toShell('shell:passkeyStatus', payload),
@@ -553,12 +558,26 @@ function buildMenu() {
 }
 
 // --- lifecycle ----------------------------------------------------------------
-app.on('second-instance', () => {
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-});
+app.on('second-instance', focusWindow);
+
+// Deletes the session directories of workspaces removed in an earlier run.
+// Only IDs recorded by removeSpace are touched, never "whatever is not in the
+// config": a config that failed to load must not cost any sign-ins.
+function sweepRemovedSpaces() {
+  const live = new Set(cfg.spaces.map((s) => s.id));
+  for (const id of [...cfg.removedSpaces]) {
+    const done = () => {
+      cfg.removedSpaces = cfg.removedSpaces.filter((x) => x !== id);
+      config.save();
+    };
+    if (live.has(id)) {
+      done();
+      continue;
+    }
+    const dir = path.join(app.getPath('userData'), 'Partitions', `space-${id}`);
+    fs.promises.rm(dir, { recursive: true, force: true }).then(done, (err) => console.error(`[workstation] could not delete ${dir}: ${err.message}`));
+  }
+}
 
 app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (e) => e.preventDefault());
@@ -573,6 +592,7 @@ app.whenReady().then(() => {
     } catch {}
   }
   cfg = config.load();
+  sweepRemovedSpaces();
   console.log(`[workstation] userData=${app.getPath('userData')} spaces=${cfg.spaces.length} UA="${USER_AGENT}"`);
   registerIpc();
   createWindow();

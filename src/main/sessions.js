@@ -127,13 +127,12 @@ function setup(spaceId) {
   ses.setDisplayMediaRequestHandler(pickSource, { useSystemPicker: true });
 
   // Rewrites (e.g. Slack's /ssb/redirect desktop hand-off -> web client).
-  ses.webRequest.onBeforeRequest({ urls: ['https://*/*'] }, (details, cb) => {
-    if (details.resourceType === 'mainFrame') {
-      const rule = REWRITES.find((r) => r.match.test(details.url));
-      if (rule && !details.url.startsWith(rule.to)) {
-        console.log('[rewrite]', details.url, '->', rule.to);
-        return cb({ redirectURL: rule.to });
-      }
+  // Filtered to main-frame loads so subresources skip this handler entirely.
+  ses.webRequest.onBeforeRequest({ urls: ['https://*/*'], types: ['mainFrame'] }, (details, cb) => {
+    const rule = REWRITES.find((r) => r.match.test(details.url));
+    if (rule && !details.url.startsWith(rule.to)) {
+      console.log('[rewrite]', details.url, '->', rule.to);
+      return cb({ redirectURL: rule.to });
     }
     cb({});
   });

@@ -200,9 +200,10 @@ function swatches(current, onPick) {
   );
 }
 
-function textInput(cls, value, onCommit, attrs = {}) {
+// With allowEmpty, clearing the field commits '' (the caller's "back to default").
+function textInput(cls, value, onCommit, attrs = {}, allowEmpty = false) {
   const input = h('input', { type: 'text', class: cls, value, ...attrs });
-  const commit = () => input.value.trim() && input.value !== value && onCommit(input.value);
+  const commit = () => (input.value.trim() || allowEmpty) && input.value !== value && onCommit(input.value.trim());
   input.addEventListener('change', commit);
   input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
   return input;
@@ -223,9 +224,13 @@ function appRow(s, a) {
     S.favicons[a.type]
       ? h('img', { src: S.favicons[a.type], alt: '', draggable: 'false' })
       : h('span', { class: 'mini', style: { background: catalogueEntry(a.type).color } }, appLabel(a)[0]),
-    textInput('name label', appLabel(a), (v) => api.updateApp(s.id, a.id, { name: v === catalogueEntry(a.type).name ? '' : v }), {
-      'aria-label': 'App label',
-    }),
+    textInput(
+      'name label',
+      appLabel(a),
+      (v) => api.updateApp(s.id, a.id, { name: v === catalogueEntry(a.type).name ? '' : v }),
+      { 'aria-label': 'App label', placeholder: catalogueEntry(a.type).name },
+      true,
+    ),
     checkbox('Notification sounds', a.sound !== false, (v) => api.updateApp(s.id, a.id, { sound: v })),
     h('div', { class: 'spacer' }),
     h(
@@ -330,6 +335,7 @@ function aboutTab() {
 }
 
 let settingsTab = 'workspaces';
+let settingsShown = null; // signature of what the open Settings panel was built from
 const SETTINGS_TABS = [
   { id: 'workspaces', label: 'Workspaces', body: workspacesTab },
   { id: 'about', label: 'About', body: aboutTab },
@@ -339,11 +345,16 @@ function renderSettings() {
   const root = $('#settings');
   if (!settingsOpen) {
     root.hidden = true;
+    settingsShown = null;
     return;
   }
+  // Settings shows no badges: leave it alone (focus, hover) when only they changed.
+  const shown = JSON.stringify([settingsTab, S.spaces, S.favicons]);
+  if (!root.hidden && shown === settingsShown) return;
   // Don't rebuild under the user's cursor while they type or pick a colour.
   if (!root.hidden && root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && ['text', 'color'].includes(document.activeElement.type)) return;
   root.hidden = false;
+  settingsShown = shown;
   const scroll = root.scrollTop;
   const tab = SETTINGS_TABS.find((t) => t.id === settingsTab) || SETTINGS_TABS[0];
   root.replaceChildren(

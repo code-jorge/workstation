@@ -308,7 +308,6 @@ const strategies = {
       } catch {}
     };
     return () => {
-      if (Date.now() - lastAtom > 60000) pollAtom();
       const inbox = document.querySelector('.J-Ke.n0');
       const holder = inbox && inbox.parentNode && inbox.parentNode.parentNode;
       if (holder) {
@@ -316,6 +315,8 @@ const strategies = {
         // "12" or, with some inbox types, "3:12" (important:total) -> first number.
         return { count: el ? parseCount(el.textContent.split(':')[0]) : 0 };
       }
+      // Only fetch the feed while the DOM has no answer.
+      if (Date.now() - lastAtom > 60000) pollAtom();
       if (atom !== null) return { count: atom };
       return { count: titleCount(/\((\d[\d,.\s]*)\)/) || 0 };
     };
@@ -340,7 +341,18 @@ const strategies = {
     let db = null;
     let opening = false;
     let last = null;
+    // Reading every chat is costly, so do it when the title changes (WhatsApp
+    // puts the unread count there) and otherwise only every READ_EVERY_MS.
+    const READ_EVERY_MS = 15000;
+    let lastRead = 0;
+    let lastTitle = null;
     const refresh = async () => {
+      if (db) {
+        const now = Date.now();
+        if (document.title === lastTitle && now - lastRead < READ_EVERY_MS) return;
+        lastTitle = document.title;
+        lastRead = now;
+      }
       if (!db) {
         if (opening) return;
         opening = true;
@@ -374,6 +386,9 @@ const strategies = {
           last = { count: unread, dot: muted > 0 };
         };
       } catch {
+        try {
+          db.close();
+        } catch {}
         db = null;
       }
     };
