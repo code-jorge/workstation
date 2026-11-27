@@ -766,10 +766,13 @@ button.with-icon svg {
   font-weight: 700;
   overflow: hidden;
 }
-.catalogue .mini img {
-  width: 26px;
-  height: 26px;
+.catalogue .mini.icon {
   background: #fff;
+}
+.catalogue .mini img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
 }
 
 /* ---------- Passkey sign-in by QR code ---------- */

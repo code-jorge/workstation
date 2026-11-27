@@ -55,6 +55,9 @@ function broadcastSound(spaceId) {
   for (const entry of views.all()) if (entry.spaceId === spaceId) views.sendToEntry(entry, 'ws:sound', soundFor(entry));
 }
 
+// Icons shipped with the app win over favicons picked up from the page.
+const BUNDLED_ICONS = Object.fromEntries(APPS.filter((a) => a.icon).map((a) => [a.id, a.icon]));
+
 function publicCatalogue() {
   return APPS.map(({ id, name, color, url }) => ({ id, name, color, url }));
 }
@@ -64,7 +67,7 @@ function state() {
     spaces: cfg.spaces,
     active: cfg.active,
     badges,
-    favicons: cfg.favicons,
+    favicons: { ...cfg.favicons, ...BUNDLED_ICONS },
     catalogue: publicCatalogue(),
     spaceServices: SPACE_SERVICES.map(({ id, name }) => ({ id, name })),
     palette: config.PALETTE,
@@ -161,6 +164,18 @@ const viewHooks = {
     cfg.favicons[a.type] = url;
     config.save();
     pushState();
+  },
+  // Each app tile reopens where it was left, so two tiles of the same app in
+  // one workspace (two Slack teams, say) stay on their own pages.
+  startUrl(entry) {
+    const a = appById(spaceById(entry.spaceId), entry.serviceKey);
+    return a ? a.lastUrl : null;
+  },
+  onUrl(entry, url) {
+    const a = appById(spaceById(entry.spaceId), entry.serviceKey);
+    if (!a || a.lastUrl === url) return;
+    a.lastUrl = url;
+    config.save();
   },
   onNotificationClick(entry) {
     if (!win) return;

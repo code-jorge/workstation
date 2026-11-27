@@ -188,10 +188,12 @@ Add one object to `APPS` in `src/catalogue.js`:
   id: 'linear',                     // stable, stored in config.json
   name: 'Linear',
   url: 'https://linear.app/',
-  color: '#5e6ad2',                 // letter-tile colour until the favicon loads
+  icon: 'icons/linear.svg',         // optional: file under src/shell/; otherwise the page's favicon once loaded
+  color: '#5e6ad2',                 // letter-tile colour until an icon is known
   badge: 'title',                   // 'title' reads "(N) …" from the page title; or add a strategy in preload/service.js
   internalHosts: ['linear.app'],    // pages that belong to the app (stay in-app)
   blockedSchemes: ['linear:'],      // optional: native-app deep links to swallow
+  resume: /^https:\/\/linear\.app\/[^/]+\//, // optional: a tile reopens on the last URL matching this
   rewrites: [],                     // optional: [{ match: /regex/, to: 'https://…' }] main-frame redirects
 }
 ```

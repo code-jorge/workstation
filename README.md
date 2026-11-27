@@ -57,7 +57,8 @@ Use ⌘1…⌘9 to jump between workspaces, and ⌥⌘1 / ⌥⌘2 for Mail / Cal
 ## Add an app to a workspace
 
 Select the workspace, then click **+** above the divider at the bottom of the sidebar and pick an app.
-Each workspace has its own set of apps. Right-click an app for sound, reload and remove. Rename,
+Each workspace has its own set of apps, and the same app can be added more than once (two Slack
+teams, say): each Slack tile reopens on the team it was last showing. Right-click an app for sound, reload and remove. Rename,
 reorder, recolour and remove workspaces in Settings.
 
 Adding a new kind of app (another web service) means one entry in `src/catalogue.js`; see

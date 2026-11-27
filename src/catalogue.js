@@ -8,7 +8,9 @@
 //   id             stable identifier, stored in config.json — never rename.
 //   name           label shown in the UI.
 //   url            start URL loaded into the view.
-//   color          tile colour used until the favicon is known.
+//   icon           the service's icon, a file under src/shell/ (optional). Without
+//                  one, the page's favicon is used once the app has loaded.
+//   color          tile colour used when there is no icon yet.
 //   badge          badge strategy implemented in src/preload/service.js
 //                  ('gmail' | 'slack' | 'whatsapp' | 'title' | null).
 //   internalHosts  domain suffixes whose pages belong to the service: top-level
@@ -16,6 +18,9 @@
 //                  them (with window features) open as in-app popups. Every other
 //                  link goes to the default browser. Auth/SSO hosts are handled
 //                  globally in src/main/links.js and need not be listed here.
+//   resume         RegExp (optional). A tile remembers the last URL matching it and
+//                  reopens there, so two tiles of the same app in one workspace
+//                  (two Slack teams) each keep their own place.
 //   blockedSchemes deep-link schemes that must never leave the app (the native
 //                  desktop app is installed and would hijack the session).
 //   rewrites       [{ match: RegExp, to: string }] requests matching `match` are
@@ -67,6 +72,7 @@ const APPS = [
   {
     id: 'notion',
     name: 'Notion',
+    icon: 'icons/notion.svg',
     url: 'https://www.notion.so/',
     color: '#191919',
     badge: null, // no unread badge for Notion (not wanted; its DOM selector was fragile)
@@ -76,6 +82,7 @@ const APPS = [
   {
     id: 'whatsapp',
     name: 'WhatsApp',
+    icon: 'icons/whatsapp.webp',
     url: 'https://web.whatsapp.com/',
     color: '#25d366',
     badge: 'whatsapp',
@@ -85,12 +92,14 @@ const APPS = [
   {
     id: 'slack',
     name: 'Slack',
+    icon: 'icons/slack.png',
     // The web client proper. Workspace URLs (<team>.slack.com) bounce through
     // /ssb/redirect, which tries to hand off to the installed Slack.app.
     url: 'https://app.slack.com/client',
     color: '#4a154b',
     badge: 'slack',
     internalHosts: ['slack.com', 'slack-edge.com', 'slackb.com'],
+    resume: /^https:\/\/app\.slack\.com\/client\/[A-Z0-9]+/,
     blockedSchemes: ['slack:'],
     rewrites: [
       { match: /^https:\/\/[a-z0-9-]+\.slack\.com\/ssb\/redirect/i, to: 'https://app.slack.com/client' },

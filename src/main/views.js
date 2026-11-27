@@ -163,6 +163,10 @@ function attachHandlers(wc, entry, isPopup) {
   });
 }
 
+// Pages worth reopening a tile on (catalogue `resume`), e.g. a Slack team's
+// client but never a sign-in or landing page.
+const resumable = (service, url) => !!service.resume && service.resume.test(url);
+
 function create(spaceId, serviceKey, service) {
   const key = keyOf(spaceId, serviceKey);
   if (entries.has(key)) return entries.get(key);
@@ -195,7 +199,10 @@ function create(spaceId, serviceKey, service) {
     if (rule) {
       console.log(`[view ${key}] landing page, redirecting to sign-in`);
       wc.loadURL(rule.to);
-    }
+    } else if (resumable(service, url)) hooks.onUrl(entry, url);
+  });
+  wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+    if (isMainFrame && resumable(service, url)) hooks.onUrl(entry, url);
   });
   wc.on('page-favicon-updated', (_e, favicons) => {
     if (favicons && favicons[0] && links.isInternal(wc.getURL(), service)) hooks.onFavicon(entry, favicons[0]);
@@ -219,7 +226,9 @@ function create(spaceId, serviceKey, service) {
 function load(entry) {
   if (entry.loaded) return;
   entry.loaded = true;
-  entry.view.webContents.loadURL(entry.service.url).catch(() => {
+  const last = hooks.startUrl(entry);
+  const url = last && resumable(entry.service, last) ? last : entry.service.url;
+  entry.view.webContents.loadURL(url).catch(() => {
     /* did-fail-load handles retries */
   });
 }

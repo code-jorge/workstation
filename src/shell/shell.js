@@ -608,12 +608,10 @@ function openAddApp(spaceId = S.active.spaceId) {
               await api.addApp(spaceId, c.id);
             },
           },
-          h(
-            'span',
-            { class: 'mini', style: { background: c.color } },
-            S.favicons[c.id] ? h('img', { src: S.favicons[c.id], alt: '' }) : c.name[0],
-          ),
-          h('span', {}, c.name, space.apps.some((a) => a.type === c.id) ? h('span', { class: 'note' }, ' · already added') : null),
+          S.favicons[c.id]
+            ? h('span', { class: 'mini icon' }, h('img', { src: S.favicons[c.id], alt: '' }))
+            : h('span', { class: 'mini', style: { background: c.color } }, c.name[0]),
+          h('span', {}, c.name),
         ),
       ),
     ),
