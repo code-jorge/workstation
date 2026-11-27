@@ -12,9 +12,11 @@ src/
   main/links.js       what stays in-app vs. goes to the default browser; redirector unwrapping
   main/ua.js          the user-agent string
   main/config.js      config.json in userData
+  main/hybrid/        passkey sign-in by QR code (WebAuthn hybrid / caBLE v2 client)
   preload/service.js  preload for every remote view and popup: page patches + badge scraping
   preload/shell.js    narrow `window.workstation` API for the shell UI
   shell/              sidebar, top bar, settings, dialogs
+native/ble-scan.swift CoreBluetooth helper for passkeys by QR code (built to native/build/)
 ```
 
 ## Process, view and session model
@@ -140,6 +142,42 @@ See `main/sessions.js`.
   Info.plist key for it.
 - **Huddle window.** Slack's huddle window is an in-app popup on the same session (see Link
   handling), with throttling disabled.
+
+## Passkeys by QR code
+
+Electron has no "use a phone" UI, so a WebAuthn `get()` for a phone passkey just hangs. Workstation
+implements the hybrid transport (CTAP 2.2 "hybrid", caBLE v2) itself, following Chromium's
+`device/fido/cable/`.
+
+1. **Page.** `preload/service.js` wraps `CredentialsContainer.prototype.get` in the top frame of https
+   pages. Requests with `publicKey` (not `mediation: 'conditional'`) are sent to main as base64url
+   strings (`ws:passkey-get`). An `AbortSignal` cancels them (`ws:passkey-cancel`). The reply is
+   turned into a `PublicKeyCredential` look-alike built in the main world. `{fallback}` calls the
+   native `get()`.
+2. **Main** (`main/hybrid/index.js`) is the trust boundary. It takes the origin from
+   `event.senderFrame` (top frame, https only) and checks the rpId. It builds `clientDataJSON` itself,
+   in Chromium's exact format. Only one request runs at a time.
+3. **Shell.** A modal shows the site, the QR code and a live status line. It offers Cancel, "Use a
+   security key instead" and, after a failure, "Try again" with a fresh QR code. Closing the modal
+   cancels the request.
+4. **Protocol.** QR code (`qr.js`, own encoder) → `ble.js` runs `native/build/ble-scan` and matches
+   the phone's advert (service data 0xFFF9/0xFDE2) → `tunnel.js` opens
+   `wss://<tunnel>/cable/connect/…` and runs the Noise KNpsk0 handshake → CTAP2 getAssertion →
+   shutdown. Crypto and CBOR are in `cable.js` and `cbor.js`, using Node's crypto only. The console
+   logs each stage with a `[hybrid]` prefix and never logs keys or the site.
+
+**Trust caveats.** The rpId must equal the page's host or be a dot-suffix of it with at least two
+labels, and never an IP address. There is no Public Suffix List, so an rpId such as `github.io` on
+`x.github.io` is accepted where Chrome refuses it. Related-origin requests (`.well-known/webauthn`)
+are not supported. Main validates the phone's response: rpId hash, user-presence and
+user-verification flags, and that the credential is in `allowCredentials`.
+
+**Bluetooth helper.** `npm run build:ble` compiles `native/ble-scan.swift` with an embedded Info.plist
+(`NSBluetoothAlwaysUsageDescription`) and ad-hoc signs it. `npm start` rebuilds it when the source is
+newer (`prestart`). `npm run dist` ships it as `Contents/Resources/ble-scan` and signs it. macOS
+attributes Bluetooth use to the responsible app: Workstation.app, or under `npm start` usually the
+terminal. If macOS kills the helper or refuses access, `ble.js` retries once with `--disclaim`, which
+makes the helper ask in its own name. Bluetooth off, denied or a missing helper is shown in the modal.
 
 ## Adding an app to the catalogue
 

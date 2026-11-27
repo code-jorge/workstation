@@ -11,6 +11,8 @@
 //      so that a click focuses the app and switches to this view.
 //    - Short notification chimes the page plays itself (Slack, WhatsApp) are
 //      muted while sound is off. See isChime() for the exact heuristic.
+//    - navigator.credentials.get() for passkeys is routed to main, which
+//      signs in with the user's phone via a QR code (main/hybrid).
 // 2. Computes the unread badge for the service and reports it over IPC.
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -23,6 +25,11 @@ ipcRenderer.on('ws:sound', (_e, value) => {
 const bridge = {
   soundOn: () => soundOn,
   notificationClicked: () => ipcRenderer.send('ws:notification-click'),
+  // Passkey sign-in by QR code (main/hybrid). Resolves to { assertion } |
+  // { fallback: true } | { error, message }; never rejects.
+  passkeyGet: (request) =>
+    ipcRenderer.invoke('ws:passkey-get', request).catch(() => ({ error: 'NotAllowedError', message: 'The operation either timed out or was not allowed.' })),
+  passkeyCancel: () => ipcRenderer.send('ws:passkey-cancel'),
 };
 
 function mainWorldPatch(bridge, chromeMajor) {
@@ -140,6 +147,128 @@ function mainWorldPatch(bridge, chromeMajor) {
       } catch {}
       return result;
     }, 'start');
+  }
+
+  // --- Passkeys by QR code (WebAuthn hybrid) ------------------------------
+  // Electron has no "use a phone" UI: a get() for a phone passkey just hangs.
+  // In the top frame of an https page, publicKey get() requests go to main,
+  // which shows a QR code and talks to the phone (src/main/hybrid). Main
+  // takes the origin from this frame and builds clientDataJSON itself.
+  // Conditional (autofill) requests and create() keep the native behaviour.
+  // Binary data crosses the bridge as base64url strings; the ArrayBuffers the
+  // page sees are created here, in the main world.
+  if (window.top === window && location.protocol === 'https:' && window.CredentialsContainer && window.PublicKeyCredential && window.AuthenticatorAssertionResponse) {
+    const origGet = CredentialsContainer.prototype.get;
+    const { atob, btoa } = window;
+    const fromCharCode = String.fromCharCode;
+    const toB64u = (src) => {
+      let bytes;
+      if (src instanceof ArrayBuffer) bytes = new Uint8Array(src);
+      else if (ArrayBuffer.isView(src)) bytes = new Uint8Array(src.buffer, src.byteOffset, src.byteLength);
+      else return null;
+      let s = '';
+      for (let i = 0; i < bytes.length; i++) s += fromCharCode(bytes[i]);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    };
+    const fromB64u = (s) => {
+      const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
+    };
+    const typeError = (what) => new TypeError(`Failed to execute 'get' on 'CredentialsContainer': ${what} is not of type '(ArrayBuffer or ArrayBufferView)'.`);
+    const serialise = (pk) => {
+      const challenge = toB64u(pk.challenge);
+      if (!challenge) throw typeError('publicKey.challenge');
+      const allowCredentials = [];
+      for (const c of pk.allowCredentials || []) {
+        const id = toB64u(c && c.id);
+        if (!id) throw typeError('allowCredentials.id');
+        if (c.type === 'public-key') allowCredentials.push({ id, transports: Array.isArray(c.transports) ? c.transports.map(String) : [] });
+      }
+      return {
+        challenge,
+        rpId: pk.rpId === undefined ? undefined : String(pk.rpId),
+        allowCredentials,
+        userVerification: pk.userVerification === undefined ? undefined : String(pk.userVerification),
+        timeout: Number.isFinite(pk.timeout) ? Number(pk.timeout) : undefined,
+      };
+    };
+    // A PublicKeyCredential look-alike: real prototypes, with own data
+    // properties shadowing the prototype getters.
+    const own = (obj, props) => {
+      for (const [k, v] of Object.entries(props)) Object.defineProperty(obj, k, { value: v, configurable: true, writable: false, enumerable: false });
+      return obj;
+    };
+    const makeCredential = (a) => {
+      const response = own(Object.create(AuthenticatorAssertionResponse.prototype), {
+        clientDataJSON: fromB64u(a.clientDataJSON),
+        authenticatorData: fromB64u(a.authenticatorData),
+        signature: fromB64u(a.signature),
+        userHandle: a.userHandle ? fromB64u(a.userHandle) : null,
+      });
+      const json = () => ({
+        id: a.credentialId,
+        rawId: a.credentialId,
+        type: 'public-key',
+        authenticatorAttachment: 'cross-platform',
+        response: {
+          clientDataJSON: a.clientDataJSON,
+          authenticatorData: a.authenticatorData,
+          signature: a.signature,
+          ...(a.userHandle ? { userHandle: a.userHandle } : {}),
+        },
+        clientExtensionResults: {},
+      });
+      return own(Object.create(PublicKeyCredential.prototype), {
+        id: a.credentialId,
+        rawId: fromB64u(a.credentialId),
+        type: 'public-key',
+        authenticatorAttachment: 'cross-platform',
+        response,
+        getClientExtensionResults: mark(function getClientExtensionResults() {
+          return {};
+        }, 'getClientExtensionResults'),
+        toJSON: mark(function toJSON() {
+          return json();
+        }, 'toJSON'),
+      });
+    };
+    const notAllowed = 'The operation either timed out or was not allowed.';
+    CredentialsContainer.prototype.get = mark(function get(options) {
+      const args = arguments;
+      const pk = options && options.publicKey;
+      if (!pk || options.mediation === 'conditional' || !(this instanceof CredentialsContainer)) return origGet.apply(this, args);
+      const native = () => origGet.apply(this, args);
+      const signal = options.signal;
+      return new Promise((resolve, reject) => {
+        const abortReason = () => (signal.reason !== undefined ? signal.reason : new DOMException('The operation was aborted.', 'AbortError'));
+        if (signal && signal.aborted) return reject(abortReason());
+        let request;
+        try {
+          request = serialise(pk);
+        } catch (err) {
+          return reject(err);
+        }
+        let settled = false;
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          bridge.passkeyCancel();
+          reject(abortReason());
+        };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        bridge.passkeyGet(request).then((result) => {
+          if (settled) return;
+          settled = true;
+          if (signal) signal.removeEventListener('abort', onAbort);
+          if (result && result.assertion) resolve(makeCredential(result.assertion));
+          else if (result && result.fallback) native().then(resolve, reject);
+          else if (result && result.error === 'TypeError') reject(new TypeError(result.message || ''));
+          else reject(new DOMException((result && result.message) || notAllowed, (result && result.error) || 'NotAllowedError'));
+        });
+      });
+    }, 'get');
   }
 }
 

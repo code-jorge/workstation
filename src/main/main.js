@@ -18,6 +18,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const config = require('./config');
 const views = require('./views');
+const hybrid = require('./hybrid');
 const { APPS, SPACE_SERVICES, findService } = require('../catalogue');
 
 if (!app.requestSingleInstanceLock()) {
@@ -330,6 +331,9 @@ function navigate(action, entry = activeEntry()) {
   else if (action === 'back' && nav.canGoBack()) nav.goBack();
   else if (action === 'forward' && nav.canGoForward()) nav.goForward();
   else if (action === 'home') wc.loadURL(entry.service.url);
+  // Fresh reload: the service's start page, bypassing the HTTP cache. Gets a
+  // view out of a stuck sign-in or error page. Cookies are kept.
+  else if (action === 'fresh') wc.loadURL(entry.service.url, { extraHeaders: 'pragma: no-cache\n' });
   else if (action === 'devtools') wc.toggleDevTools();
   else if (action === 'zoomIn') wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 5));
   else if (action === 'zoomOut') wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -5));
@@ -388,6 +392,7 @@ function registerIpc() {
     contextMenu,
     setOverlay: (on) => views.setOverlay(on),
     navigate: (action) => navigate(action),
+    passkeyAction: (id, action) => hybrid.action(id, action),
   };
   for (const [name, fn] of Object.entries(handlers)) {
     ipcMain.handle(`shell:${name}`, (e, ...args) => {
@@ -431,6 +436,18 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   views.init(win, viewHooks);
+  // Passkey-by-QR-code modal lives in the shell (see main/hybrid).
+  const toShell = (channel, payload) => win && !win.isDestroyed() && win.webContents.send(channel, payload);
+  hybrid.init({
+    open(payload) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      toShell('shell:passkey', payload);
+    },
+    update: (payload) => toShell('shell:passkeyStatus', payload),
+    close: (id) => toShell('shell:passkeyClose', id),
+  });
 
   const saveBounds = () => {
     if (win.isMinimized() || win.isFullScreen()) return;

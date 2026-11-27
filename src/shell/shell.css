@@ -772,6 +772,51 @@ button.with-icon svg {
   background: #fff;
 }
 
+/* ---------- Passkey sign-in by QR code ---------- */
+.passkey-site {
+  margin: -6px 0 0;
+  overflow-wrap: anywhere;
+}
+.passkey-qr {
+  display: grid;
+  place-items: center;
+  height: 236px;
+  margin: 12px 0;
+}
+.passkey-qr img {
+  width: 228px;
+  height: 228px;
+  border-radius: 8px;
+  background: #fff;
+  transition: opacity 0.2s;
+}
+.passkey-qr.used img {
+  opacity: 0.2;
+}
+.passkey-status {
+  margin: 0;
+  min-height: 3.6em;
+}
+.passkey-status.warn {
+  color: color-mix(in srgb, #d98a00 85%, var(--fg));
+}
+.passkey-status.error {
+  color: var(--danger);
+}
+.sheet .passkey-actions {
+  align-items: center;
+}
+.sheet button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+}
+.sheet button.link:hover {
+  text-decoration: underline;
+}
+
 /* ---------- Pointer cursor on everything clickable ---------- */
 button:not(:disabled),
 [role='tab'],

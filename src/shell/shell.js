@@ -460,11 +460,16 @@ function showModal(...content) {
   if (first) first.focus();
 }
 let pendingConfirm = null; // id of the confirmation the modal is showing
+let pendingPasskey = null; // { id, qr, status, retry } of the passkey request the modal is showing
 function closeModal() {
   if (!modalOpen) return;
   if (pendingConfirm !== null) {
     api.confirmResult(pendingConfirm, false); // dismissed = cancelled
     pendingConfirm = null;
+  }
+  if (pendingPasskey) {
+    api.passkeyAction(pendingPasskey.id, 'cancel'); // dismissed = cancelled
+    pendingPasskey = null;
   }
   modalOpen = false;
   $('#modal').hidden = true;
@@ -487,6 +492,54 @@ function openConfirm({ id, message, detail, button }) {
   );
   pendingConfirm = id;
   cancel.focus();
+}
+
+// Passkey sign-in by QR code, requested by main when a page calls
+// navigator.credentials.get() (see src/main/hybrid). Main drives the status;
+// closing the dialog in any way cancels the request.
+function openPasskey({ id, rpId }) {
+  closeModal();
+  const qr = h('div', { class: 'passkey-qr' });
+  const status = h('p', { class: 'passkey-status', role: 'status', 'aria-live': 'polite' }, 'Preparing…');
+  const retry = h('button', { class: 'secondary', hidden: true, onclick: () => api.passkeyAction(id, 'retry') }, 'Try again');
+  const cancel = h('button', { class: 'secondary', onclick: closeModal }, 'Cancel');
+  const fallback = () => {
+    pendingPasskey = null;
+    api.passkeyAction(id, 'fallback');
+    closeModal();
+  };
+  showModal(
+    h('h2', {}, 'Sign in with your phone'),
+    h('p', { class: 'note passkey-site' }, h('strong', {}, rpId), ' is asking for a passkey.'),
+    qr,
+    status,
+    h(
+      'div',
+      { class: 'actions passkey-actions' },
+      h('button', { class: 'link', onclick: fallback }, 'Use a security key instead'),
+      h('div', { class: 'spacer' }),
+      retry,
+      cancel,
+    ),
+  );
+  pendingPasskey = { id, qr, status, retry };
+  cancel.focus();
+}
+
+function passkeyStatus({ id, stage, message, tone, qr }) {
+  const p = pendingPasskey;
+  if (!p || p.id !== id) return;
+  if (qr) p.qr.replaceChildren(h('img', { src: qr, alt: 'QR code to scan with your phone', draggable: 'false' }));
+  p.qr.classList.toggle('used', stage !== 'scan');
+  p.status.textContent = message || '';
+  p.status.className = `passkey-status ${tone || ''}`;
+  p.retry.hidden = stage !== 'failed';
+}
+
+function closePasskey(id) {
+  if (!pendingPasskey || pendingPasskey.id !== id) return;
+  pendingPasskey = null; // finished in main: nothing to cancel
+  closeModal();
 }
 
 // One form for both adding a workspace and editing its name and colour.
@@ -601,6 +654,9 @@ api.onState((state) => {
 });
 api.onOpenSettings(openSettings);
 api.onConfirm(openConfirm);
+api.onPasskey(openPasskey);
+api.onPasskeyStatus(passkeyStatus);
+api.onPasskeyClose(closePasskey);
 api.onAddSpace(openAddSpace);
 api.getState().then((state) => {
   S = state;

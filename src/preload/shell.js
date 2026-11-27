@@ -23,4 +23,8 @@ contextBridge.exposeInMainWorld('workstation', {
   contextMenu: (spaceId, key) => invoke('contextMenu', spaceId, key),
   setOverlay: (on) => invoke('setOverlay', on),
   navigate: (action) => invoke('navigate', action),
+  onPasskey: (cb) => ipcRenderer.on('shell:passkey', (_e, req) => cb(req)),
+  onPasskeyStatus: (cb) => ipcRenderer.on('shell:passkeyStatus', (_e, status) => cb(status)),
+  onPasskeyClose: (cb) => ipcRenderer.on('shell:passkeyClose', (_e, id) => cb(id)),
+  passkeyAction: (id, action) => invoke('passkeyAction', id, action),
 });

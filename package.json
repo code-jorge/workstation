@@ -6,8 +6,10 @@
   "main": "src/main/main.js",
   "private": true,
   "scripts": {
+    "prestart": "[ native/build/ble-scan -nt native/ble-scan.swift ] && [ native/build/ble-scan -nt native/ble-scan-Info.plist ] || npm run build:ble || echo '[hybrid] could not build the Bluetooth helper; passkeys by QR code will not work'",
     "start": "electron .",
-    "dist": "electron-builder --mac dir --arm64 && codesign --force --deep --sign - --identifier local.jorge.workstation dist/mac-arm64/Workstation.app"
+    "build:ble": "mkdir -p native/build && swiftc -O -o native/build/ble-scan native/ble-scan.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/ble-scan-Info.plist && codesign --force --sign - native/build/ble-scan",
+    "dist": "npm run build:ble && electron-builder --mac dir --arm64 && codesign --force --sign - --identifier local.jorge.workstation.ble-scan dist/mac-arm64/Workstation.app/Contents/Resources/ble-scan && codesign --force --deep --sign - --identifier local.jorge.workstation dist/mac-arm64/Workstation.app"
   },
   "build": {
     "appId": "local.jorge.workstation",
@@ -18,6 +20,12 @@
     "files": [
       "src/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "native/build/ble-scan",
+        "to": "ble-scan"
+      }
     ],
     "mac": {
       "target": [
@@ -34,7 +42,8 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Workstation needs the microphone for calls and huddles in your web apps.",
         "NSCameraUsageDescription": "Workstation needs the camera for video calls and huddles in your web apps.",
-        "NSAudioCaptureUsageDescription": "Workstation shares system audio when you share your screen in a call."
+        "NSAudioCaptureUsageDescription": "Workstation shares system audio when you share your screen in a call.",
+        "NSBluetoothAlwaysUsageDescription": "Workstation uses Bluetooth to find your phone when you sign in with a passkey by QR code."
       }
     }
   },

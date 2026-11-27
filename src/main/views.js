@@ -7,6 +7,7 @@ const path = require('node:path');
 const { WebContentsView, ipcMain, webContents } = require('electron');
 const sessions = require('./sessions');
 const links = require('./links');
+const hybrid = require('./hybrid');
 
 const PRELOAD = path.join(__dirname, '..', 'preload', 'service.js');
 const SIDEBAR_WIDTH = 72;
@@ -61,6 +62,13 @@ function init(window, h) {
     const entry = byWebContents.get(e.sender.id);
     if (entry) hooks.onNotificationClick(entry);
   });
+  // Passkey sign-in by QR code (navigator.credentials.get, see main/hybrid).
+  // The origin is taken from the sending frame, never from the page's message.
+  ipcMain.handle('ws:passkey-get', (e, request) => {
+    if (!byWebContents.has(e.sender.id)) return { error: 'NotAllowedError', message: 'not allowed' };
+    return hybrid.get(e.sender, e.senderFrame, request);
+  });
+  ipcMain.on('ws:passkey-cancel', (e) => hybrid.cancelFrom(e.sender));
 }
 
 function contentBounds() {
