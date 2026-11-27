@@ -1,7 +1,7 @@
 # Workstation
 
 A small personal macOS app that keeps several Google accounts (Gmail + Calendar) and a few web apps
-(Notion, WhatsApp, Slack) in one window, each account fully isolated. It is built with Electron, so
+(Notion, WhatsApp, Slack, Linear) in one window, each account fully isolated. It is built with Electron, so
 Chromium handles calls, huddles and screen sharing.
 
 - **Workspaces**: one workspace is one Google account. Each workspace has its own persistent sign-in, shared by
@@ -16,7 +16,7 @@ Chromium handles calls, huddles and screen sharing.
 - **Top bar**: switches between Mail and Calendar for the active workspace. Both stay loaded, so
   switching is instant. It also has back, forward and reload buttons.
 - **Unread badges**: Gmail's count shows on the workspace. Slack and WhatsApp counts show on
-  their icons (Notion has no badge). The Dock shows the total. All views keep running in the background.
+  their icons (Notion and Linear have no badge). The Dock shows the total. All views keep running in the background.
 - **Notification sounds**: toggle per workspace and per app in Settings, or right-click a sidebar icon.
   Clicking a notification brings up the right workspace or app.
 - **Passkeys by QR code**: when a sign-in page asks for a passkey, Workstation shows a QR code. Scan

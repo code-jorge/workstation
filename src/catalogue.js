@@ -105,6 +105,18 @@ const APPS = [
       { match: /^https:\/\/[a-z0-9-]+\.slack\.com\/ssb\/redirect/i, to: 'https://app.slack.com/client' },
     ],
   },
+  {
+    id: 'linear',
+    name: 'Linear',
+    icon: 'icons/linear.svg',
+    // Signed in, this opens the workspace; signed out, Linear's home page with
+    // its "Log in" link (linear.app/login, same host).
+    url: 'https://linear.app/',
+    color: '#5e6ad2',
+    badge: null, // Linear shows its inbox count in the page only, not in the title
+    internalHosts: ['linear.app'],
+    blockedSchemes: ['linear:'],
+  },
 ];
 
 function findService(id) {

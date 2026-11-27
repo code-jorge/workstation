@@ -75,8 +75,9 @@ keeps the totals, updates the sidebar and sets the Dock badge to the sum. Strate
 |----------|--------|
 | Gmail    | Inbox unread from the DOM (`.J-Ke.n0` → `.bsU`). If that isn't found, the Atom feed `/mail/u/N/feed/atom` `<fullcount>`, fetched in-page every 60 s with the workspace's cookies. Then `(N)` in the title. |
 | Slack    | Sidebar: badges inside unread, unmuted channels and unread DM links → count. Other unread channels → dot. |
-| WhatsApp | IndexedDB `model-storage` → `chat` store: sum of `unreadCount` over non-archived, unmuted chats. Muted chats → dot. Falls back to `(N)` in the title. |
+| WhatsApp | IndexedDB `model-storage` → `chat` store: sum of `unreadCount` over non-archived, unmuted chats. Muted chats → dot. Read when the title changes, otherwise every 15 s. Falls back to `(N)` in the title. |
 | Notion   | none (removed on request; set `badge: 'title'` in `src/catalogue.js` for a title-based count) |
+| Linear   | none (its inbox count is not in the title) |
 | Calendar | none |
 
 ## Notifications and sounds
@@ -123,7 +124,7 @@ See `main/links.js` and `views.js`.
   - A popup that starts blank and then navigates to an ordinary site is treated as a link: opened
     externally and closed.
 - **Redirectors.** `google.com/url?q=` and `slack-redir.net/link?url=` are unwrapped first.
-- **Deep links.** `slack://`, `notion://` and `whatsapp://` are never handed to the OS, so the
+- **Deep links.** `slack://`, `notion://`, `whatsapp://` and `linear://` are never handed to the OS, so the
   installed Slack.app can't take over. Slack's `<team>.slack.com/ssb/redirect` desktop hand-off page
   is rewritten to `https://app.slack.com/client`.
 - **Landing pages.** Gmail's and Calendar's marketing pages redirect to Google's account chooser or

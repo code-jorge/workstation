@@ -93,7 +93,7 @@ function unwrap(url) {
 function isBlockedScheme(url, service) {
   const u = parse(url);
   if (!u) return false;
-  const blocked = ['slack:', 'notion:', 'whatsapp:', ...((service && service.blockedSchemes) || [])];
+  const blocked = ['slack:', 'notion:', 'whatsapp:', 'linear:',...((service && service.blockedSchemes) || [])];
   return blocked.includes(u.protocol);
 }
 
