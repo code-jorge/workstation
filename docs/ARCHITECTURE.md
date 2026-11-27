@@ -24,7 +24,9 @@ native/ble-scan.swift CoreBluetooth helper for passkeys by QR code (built to nat
 - **One window.** Its own webContents is the local shell UI (sidebar, top bar, settings).
 - **One `WebContentsView` per (workspace, service).** Each view is keyed `<spaceId>/<mail|calendar|appId>`
   and placed to the right of the 72 px sidebar, below the 40 px top bar.
-  - All views are added at startup. Only the active one is visible.
+  - All views are added at startup. The active one is on top. A view that is loading a page stays
+    visible underneath it until 30 s after the load, then is hidden: a view that has never been
+    shown produces no frames, and Gmail and Slack do not finish starting up without them.
   - The active view loads first. The others load one by one, about 1.2 s apart, so every badge
     works without visiting each workspace.
   - When Settings or a dialog is open, the shell asks main to hide the views (`setOverlay`), since

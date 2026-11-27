@@ -1,8 +1,14 @@
 'use strict';
 // One WebContentsView per (Space, service). Views live in the main window's
-// contentView for their whole life; only the active one is visible. All of
-// them run with backgroundThrottling disabled so badges and notifications
-// keep updating while hidden.
+// contentView for their whole life; the active one is on top. All of them run
+// with backgroundThrottling disabled so badges and notifications keep updating
+// while hidden.
+//
+// A view hidden with setVisible(false) produces no frames at all
+// (requestAnimationFrame never fires), and Gmail and Slack do not finish
+// starting up without them. So a view that is loading a page stays visible
+// *underneath* the active view ("warm") until a while after the load, and only
+// then is hidden. Once started, pages keep their badges current while hidden.
 const path = require('node:path');
 const { WebContentsView, ipcMain, webContents } = require('electron');
 const sessions = require('./sessions');
@@ -175,6 +181,19 @@ function attachHandlers(wc, entry, isPopup) {
 // client but never a sign-in or landing page.
 const resumable = (service, url) => !!service.resume && service.resume.test(url);
 
+const WARM_MS = 30000; // how long a loaded page keeps rendering under the active view
+
+// Hide a warm view WARM_MS after its page loaded. Time under an overlay does
+// not count: every view is hidden then, so nothing renders.
+function scheduleCool(entry) {
+  if (!entry.warm || !entry.settled || overlay || entry.cool) return;
+  entry.cool = setTimeout(() => {
+    entry.cool = null;
+    entry.warm = false;
+    applyVisibility();
+  }, WARM_MS);
+}
+
 const MAX_RETRIES = 5; // 15 s, 30 s, 1 min, 2 min, 4 min
 const RETRY_BASE_MS = 15000;
 const MAX_CRASHES = 4; // renderer crashes within CRASH_WINDOW_MS: reload after 2 s, 4 s, 8 s, 16 s
@@ -224,16 +243,29 @@ function create(spaceId, serviceKey, service) {
   // navigation (the user reloading, a redirect) cancels the pending retry, so
   // it can never reload a page that has since loaded fine.
   wc.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) clearTimeout(entry.retry);
+    if (!details.isMainFrame || details.isSameDocument) return;
+    clearTimeout(entry.retry);
+    // A new page (first load, reload, sign-in hop) has to render to start up.
+    clearTimeout(entry.cool);
+    entry.cool = null;
+    entry.settled = false;
+    if (!entry.warm) {
+      entry.warm = true;
+      applyVisibility();
+    }
   });
   wc.on('did-finish-load', () => {
     clearTimeout(entry.retry);
     entry.failures = 0;
+    entry.settled = true;
+    scheduleCool(entry);
   });
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3) return; // -3 = aborted (redirects, user nav)
     console.warn(`[view ${key}] load failed ${code} ${desc} ${String(url).split(/[?#]/)[0]}`);
     clearTimeout(entry.retry);
+    entry.settled = true;
+    scheduleCool(entry);
     // Certificate errors and redirect loops will not fix themselves.
     const permanent = (code <= -200 && code > -300) || code === -310;
     entry.failures = (entry.failures || 0) + 1;
@@ -276,6 +308,7 @@ function destroy(key) {
   if (!entry) return;
   entries.delete(key);
   clearTimeout(entry.retry);
+  clearTimeout(entry.cool);
   for (const [id, e] of byWebContents) if (e === entry) byWebContents.delete(id);
   win.contentView.removeChildView(entry.view);
   entry.view.webContents.close();
@@ -283,19 +316,28 @@ function destroy(key) {
 }
 
 function applyVisibility() {
-  for (const entry of entries.values()) entry.view.setVisible(entry.key === activeKey && !overlay);
+  for (const entry of entries.values()) entry.view.setVisible(!overlay && (entry.key === activeKey || !!entry.warm));
 }
 
 function show(key) {
   activeKey = key;
   const entry = entries.get(key);
-  if (entry) load(entry);
+  if (entry) {
+    win.contentView.addChildView(entry.view); // already a child: moves it on top of the warm views
+    load(entry);
+  }
   applyVisibility();
   if (entry && !overlay && win.isFocused()) entry.view.webContents.focus();
 }
 
 function setOverlay(on) {
   overlay = !!on;
+  for (const entry of entries.values()) {
+    if (overlay) {
+      clearTimeout(entry.cool);
+      entry.cool = null;
+    } else scheduleCool(entry);
+  }
   applyVisibility();
 }
 
