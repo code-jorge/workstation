@@ -37,8 +37,11 @@ const AUTH_HOST_SUFFIXES = [
   'rippling.com',
   'workos.com',
 ];
-// Heuristic for self-hosted IdPs (ADFS, Keycloak, Shibboleth, ...).
-const AUTH_PATH_RE = /(^|\/)(sso|saml2?|oauth2?|openid|oidc|adfs|idp|auth|authorize|login|signin|sign-in|accounts|realms|cas)(\/|$|\?|[-_.])/i;
+// Heuristic for self-hosted IdPs (ADFS, Keycloak, Shibboleth, ...). It matches
+// whole path segments only ("/login", "/login/", "/login.php"), so an ordinary
+// page such as "/login-tips" or "/authors" is not mistaken for a sign-in.
+const AUTH_PATH_RE =
+  /(^|\/)(sso|saml2?|oauth2?|openid|openid-connect|oidc|adfs|idp|auth|authorize|login|signin|sign-in|accounts|realms|cas)(\.(php|jsp|jspa|do|action|aspx?))?(\/|$)/i;
 
 function parse(url) {
   try {
@@ -55,7 +58,7 @@ function hostMatches(host, suffixes) {
 
 function isAuthUrl(url) {
   const u = parse(url);
-  if (!u || !/^https?:$/.test(u.protocol)) return false;
+  if (!u || u.protocol !== 'https:') return false;
   return hostMatches(u.hostname, AUTH_HOST_SUFFIXES) || AUTH_PATH_RE.test(u.pathname);
 }
 
@@ -94,17 +97,25 @@ function isBlockedScheme(url, service) {
   return blocked.includes(u.protocol);
 }
 
+// The only schemes a page may hand to the OS: the browser, mail, phone and the
+// common meeting apps. Anything else (smb:, vnc:, file:, custom handlers...)
+// is refused, since macOS would launch its handler without asking.
+const EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:', 'sms:', 'facetime:', 'webcal:', 'zoommtg:', 'zoomus:', 'msteams:']);
+
+function isAllowedExternal(url, service) {
+  const u = parse(url);
+  return !!u && EXTERNAL_SCHEMES.has(u.protocol) && !isBlockedScheme(url, service);
+}
+
 // Hand a URL to the OS default handler (browser for http(s), mail app for mailto:...).
 function openExternal(url, service) {
   url = unwrap(url);
-  const u = parse(url);
-  if (!u) return;
-  if (isBlockedScheme(url, service)) {
-    console.log('[links] blocked deep link', url);
+  if (!parse(url)) return;
+  if (!isAllowedExternal(url, service)) {
+    console.log('[links] refused to open externally:', String(url).slice(0, 80));
     return;
   }
-  if (['javascript:', 'file:', 'data:', 'blob:', 'about:', 'chrome:', 'devtools:'].includes(u.protocol)) return;
   shell.openExternal(url).catch((err) => console.error('[links] openExternal failed', err.message));
 }
 
-module.exports = { isAuthUrl, isInternal, isBlank, unwrap, openExternal, isBlockedScheme };
+module.exports = { isAuthUrl, isInternal, isBlank, unwrap, openExternal, isBlockedScheme, isAllowedExternal, hostMatches };

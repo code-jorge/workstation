@@ -105,8 +105,8 @@ See `main/links.js` and `views.js`.
 
 - **Top-level navigation** stays in-app when the target is on the service's `internalHosts` or is
   an auth/SSO URL. Auth/SSO means a known IdP host (Google accounts, Okta, OneLogin, Microsoft,
-  Auth0, Duo, Ping, JumpCloud, …) or an SSO-looking path (`/saml`, `/sso`, `/oauth`, `/adfs`,
-  `/login`, …).
+  Auth0, Duo, Ping, JumpCloud, …) or, over https only, a path with a whole SSO-looking segment
+  (`/saml`, `/sso`, `/oauth`, `/adfs`, `/login`, `/login.php`, …; not `/login-tips`).
 - **Mid-sign-in.** Navigation also stays in-app while the view is currently off the service's hosts,
   e.g. bouncing through a corporate IdP. Anything else is cancelled and opened in the default
   browser.
@@ -116,7 +116,10 @@ See `main/links.js` and `views.js`.
     pop-out compose) or auth.
   - Popup options are forced to visible and normal, because Slack passes `show=no,alwaysOnTop=yes`
     in its features string.
+  - A blank `window.open('')` without features opens hidden; it is shown only if it stays in-app.
   - Everything else goes to the browser.
+- **Handing off to the OS.** Only `http(s)`, `mailto`, `tel`, `sms`, `facetime`, `webcal` and the
+  Zoom/Teams schemes are passed on. Any other scheme is refused.
   - A popup that starts blank and then navigates to an ordinary site is treated as a link: opened
     externally and closed.
 - **Redirectors.** `google.com/url?q=` and `slack-redir.net/link?url=` are unwrapped first.
@@ -130,9 +133,11 @@ See `main/links.js` and `views.js`.
 
 See `main/sessions.js`.
 
-- **Permission handlers** on each workspace session allow `media`, `display-capture`, `notifications`,
-  clipboard, fullscreen and a few others for non-http origins. Everything else is denied.
-  `openExternal` (external protocols) is allowed except the blocked deep-link schemes.
+- **Permission handlers** on each workspace session grant `media`, `display-capture`,
+  `notifications`, clipboard read and a few others only to the catalogue's own hosts (plus
+  `meet.google.com` and blank popups a service scripts). Any https page gets fullscreen, pointer
+  lock and clipboard write. Everything else is denied. `openExternal` follows the scheme allowlist
+  in Link handling.
 - **Mic and camera.** Before granting `media`, main asks macOS for access with
   `systemPreferences.askForMediaAccess`. The packaged app's Info.plist carries
   `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` and `NSAudioCaptureUsageDescription`.

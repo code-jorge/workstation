@@ -5,22 +5,25 @@
 const { session, desktopCapturer, systemPreferences, Menu } = require('electron');
 const { USER_AGENT, ELECTRON_USER_AGENT, isGoogleSignIn, CHROME_MAJOR, CHROME_FULL, addChromeBrand } = require('./ua');
 const { APPS, SPACE_SERVICES } = require('../catalogue');
-const { isBlockedScheme } = require('./links');
+const { isAllowedExternal, hostMatches } = require('./links');
 
 const configured = new Map(); // spaceId -> Session
 
-const ALLOWED_PERMISSIONS = new Set([
+// Granted only to the services' own pages (see isServiceOrigin).
+const SERVICE_PERMISSIONS = new Set([
   'media', // mic + camera (huddles, calls)
   'display-capture', // screen sharing
   'notifications',
-  'fullscreen',
-  'pointerLock',
   'clipboard-read',
-  'clipboard-sanitized-write',
   'speaker-selection',
   'idle-detection', // Slack/WhatsApp presence
   'window-management',
 ]);
+// Harmless enough for any https page a view passes through (an IdP, say).
+const ANY_PAGE_PERMISSIONS = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write']);
+
+// meet.google.com: Meet calls embedded in Gmail and Calendar.
+const SERVICE_HOSTS = [...new Set([...SPACE_SERVICES, ...APPS].flatMap((s) => s.internalHosts || [])), 'meet.google.com'];
 
 const REWRITES = [...SPACE_SERVICES, ...APPS].flatMap((s) => s.rewrites || []);
 
@@ -28,11 +31,23 @@ function partitionFor(spaceId) {
   return `persist:space-${spaceId}`;
 }
 
-// Only views and popups of this Space live on this session, so the check just
-// refuses plain-http pages. about:blank / empty origins are allowed because
-// Slack's huddle window is an about:blank popup scripted by its opener.
-function isSecureOrigin(url) {
-  return typeof url !== 'string' || !url.startsWith('http:');
+// A view can pass through foreign pages (a corporate IdP mid sign-in, a popup
+// that roams), so sensitive permissions go only to the catalogue's own hosts.
+// about:blank / empty origins count as the service: Slack's huddle window is
+// an about:blank popup scripted by its opener.
+function isServiceOrigin(url) {
+  if (typeof url !== 'string' || !url || url.startsWith('about:')) return true;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && hostMatches(u.hostname, SERVICE_HOSTS);
+  } catch {
+    return false;
+  }
+}
+
+function isAllowed(permission, url) {
+  if (ANY_PAGE_PERMISSIONS.has(permission)) return typeof url !== 'string' || !url.startsWith('http:');
+  return SERVICE_PERMISSIONS.has(permission) && isServiceOrigin(url);
 }
 
 async function ensureMacMediaAccess(mediaTypes) {
@@ -87,15 +102,15 @@ function setup(spaceId) {
 
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (permission === 'openExternal') {
-      // External protocol launches (mailto:, zoommtg:, ...). Never let a
-      // service hand off to its own desktop app (slack://, notion://...).
-      return callback(!isBlockedScheme(details.externalURL || ''));
+      // External protocol launches: only the allowlist in links.js (mailto:,
+      // zoommtg:, ...), and never a service's own desktop app (slack://...).
+      return callback(isAllowedExternal(details.externalURL || ''));
     }
-    if (!ALLOWED_PERMISSIONS.has(permission)) {
-      console.log(`[perm] denied ${permission} for ${details.requestingUrl}`);
+    const origin = details.requestingUrl || (wc && wc.getURL());
+    if (!isAllowed(permission, origin)) {
+      console.log(`[perm] denied ${permission} for ${String(origin).split(/[?#]/)[0]}`);
       return callback(false);
     }
-    if (!isSecureOrigin(details.requestingUrl || (wc && wc.getURL()))) return callback(false);
     if (permission === 'media') {
       ensureMacMediaAccess(details.mediaTypes).then(callback, () => callback(false));
       return;
@@ -104,8 +119,7 @@ function setup(spaceId) {
   });
 
   ses.setPermissionCheckHandler((wc, permission, origin) => {
-    if (!ALLOWED_PERMISSIONS.has(permission)) return false;
-    return isSecureOrigin(origin);
+    return isAllowed(permission, origin || (wc && wc.getURL()));
   });
 
   // Screen sharing: macOS system picker (macOS 15+) when available, otherwise
