@@ -549,7 +549,16 @@ function workspaceForm({ title, name: initialName, color: initialColor, note, ac
   const sw = h('div');
   const paint = () => sw.replaceChildren(swatches(color, (c) => ((color = c), paint())));
   paint();
-  const submit = () => onSubmit({ name: name.value, color });
+  let submitting = false;
+  const submit = async () => {
+    if (submitting) return; // Enter twice, or a double click
+    submitting = true;
+    try {
+      await onSubmit({ name: name.value, color });
+    } finally {
+      submitting = false;
+    }
+  };
   name.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
   showModal(
     h('h2', {}, title),
@@ -651,6 +660,12 @@ api.onState((state) => {
   render();
 });
 api.onOpenSettings(openSettings);
+// Main selected a view (shortcut, notification click): uncover it. A passkey
+// sign-in in progress keeps its dialog.
+api.onReveal(() => {
+  if (!pendingPasskey) closeModal();
+  if (settingsOpen) closeSettings();
+});
 api.onConfirm(openConfirm);
 api.onPasskey(openPasskey);
 api.onPasskeyStatus(passkeyStatus);

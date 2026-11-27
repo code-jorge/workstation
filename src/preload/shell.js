@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('workstation', {
   getState: () => invoke('getState'),
   onState: (cb) => ipcRenderer.on('shell:state', (_e, state) => cb(state)),
   onOpenSettings: (cb) => ipcRenderer.on('shell:openSettings', () => cb()),
+  onReveal: (cb) => ipcRenderer.on('shell:reveal', () => cb()),
   onAddSpace: (cb) => ipcRenderer.on('shell:addSpace', () => cb()),
   select: (spaceId, key) => invoke('select', spaceId, key),
   addSpace: (fields) => invoke('addSpace', fields),

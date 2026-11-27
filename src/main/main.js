@@ -83,7 +83,7 @@ function pushState() {
     pushQueued = false;
     if (win && !win.isDestroyed()) win.webContents.send('shell:state', state());
     // The Spaces menu lists Space names (Cmd+1..9); rebuild when they change.
-    const names = cfg.spaces.map((s) => s.name).join('\n');
+    const names = cfg.spaces.map((s) => `${s.id}:${s.name}`).join('\n');
     if (names !== menuNames) {
       menuNames = names;
       buildMenu();
@@ -106,6 +106,13 @@ function ensureView(space, key) {
 
 function spaceKeys(space) {
   return [...SPACE_SERVICES.map((s) => s.id), ...space.apps.map((a) => a.id)];
+}
+
+// Select from outside the shell (menu shortcut, notification click): Settings
+// or a dialog may be covering the views, so ask the shell to get out of the way.
+function reveal(spaceId, key) {
+  if (views.isOverlay() && win && !win.isDestroyed()) win.webContents.send('shell:reveal');
+  select(spaceId, key);
 }
 
 function select(spaceId, key) {
@@ -183,7 +190,7 @@ const viewHooks = {
     win.show();
     win.focus();
     app.focus({ steal: true });
-    select(entry.spaceId, entry.serviceKey);
+    reveal(entry.spaceId, entry.serviceKey);
   },
 };
 
@@ -345,10 +352,10 @@ function navigate(action, entry = activeEntry()) {
   } else if (action === 'hardReload') wc.reloadIgnoringCache();
   else if (action === 'back' && nav.canGoBack()) nav.goBack();
   else if (action === 'forward' && nav.canGoForward()) nav.goForward();
-  else if (action === 'home') wc.loadURL(entry.service.url);
+  else if (action === 'home') wc.loadURL(entry.service.url).catch(() => {}); // did-fail-load reports failures
   // Fresh reload: the service's start page, bypassing the HTTP cache. Gets a
   // view out of a stuck sign-in or error page. Cookies are kept.
-  else if (action === 'fresh') wc.loadURL(entry.service.url, { extraHeaders: 'pragma: no-cache\n' });
+  else if (action === 'fresh') wc.loadURL(entry.service.url, { extraHeaders: 'pragma: no-cache\n' }).catch(() => {});
   else if (action === 'devtools') wc.toggleDevTools();
   else if (action === 'zoomIn') wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 5));
   else if (action === 'zoomOut') wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -5));
@@ -491,7 +498,7 @@ function createWindow() {
 }
 
 function buildMenu() {
-  const spaceItems = cfg.spaces.slice(0, 9).map((s, i) => ({ label: s.name, accelerator: `CmdOrCtrl+${i + 1}`, click: () => select(s.id, 'mail') }));
+  const spaceItems = cfg.spaces.slice(0, 9).map((s, i) => ({ label: s.name, accelerator: `CmdOrCtrl+${i + 1}`, click: () => reveal(s.id, 'mail') }));
   const template = [
     {
       label: app.name,
@@ -534,8 +541,8 @@ function buildMenu() {
       submenu: [
         ...spaceItems,
         ...(spaceItems.length ? [{ type: 'separator' }] : []),
-        { label: 'Mail', accelerator: 'Alt+CmdOrCtrl+1', click: () => cfg.active.spaceId && select(cfg.active.spaceId, 'mail') },
-        { label: 'Calendar', accelerator: 'Alt+CmdOrCtrl+2', click: () => cfg.active.spaceId && select(cfg.active.spaceId, 'calendar') },
+        { label: 'Mail', accelerator: 'Alt+CmdOrCtrl+1', click: () => cfg.active.spaceId && reveal(cfg.active.spaceId, 'mail') },
+        { label: 'Calendar', accelerator: 'Alt+CmdOrCtrl+2', click: () => cfg.active.spaceId && reveal(cfg.active.spaceId, 'calendar') },
         { type: 'separator' },
         { label: 'Add Workspace', click: () => win && (win.show(), win.webContents.send('shell:addSpace')) },
       ],

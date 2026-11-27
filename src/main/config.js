@@ -30,11 +30,29 @@ function load() {
   try {
     data = { ...defaults(), ...JSON.parse(fs.readFileSync(file, 'utf8')) };
   } catch (err) {
-    if (err.code !== 'ENOENT') console.error('[config] could not read, starting fresh:', err.message);
+    if (err.code !== 'ENOENT') {
+      // Keep the unreadable file: the next save would otherwise overwrite it
+      // and lose every workspace (their session IDs live only here).
+      const backup = `${file}.bad-${Date.now()}`;
+      try {
+        fs.copyFileSync(file, backup);
+        console.error(`[config] could not read config.json (${err.message}); kept a copy at ${backup} and started fresh`);
+      } catch (copyErr) {
+        console.error(`[config] could not read config.json (${err.message}) nor back it up (${copyErr.message})`);
+      }
+    }
     data = defaults();
   }
+  // A file that parses can still have the wrong shape (hand edits).
+  const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const d = defaults();
+  data.spaces = Array.isArray(data.spaces) ? data.spaces.filter((s) => isObject(s) && typeof s.id === 'string' && s.id) : [];
+  if (!isObject(data.active)) data.active = d.active;
+  if (!isObject(data.window)) data.window = d.window;
+  if (!isObject(data.favicons)) data.favicons = d.favicons;
   for (const s of data.spaces) {
-    s.apps ||= [];
+    if (typeof s.name !== 'string') s.name = 'Workspace';
+    s.apps = Array.isArray(s.apps) ? s.apps.filter((a) => isObject(a) && typeof a.id === 'string' && typeof a.type === 'string') : [];
     if (s.sound === undefined) s.sound = true;
     for (const a of s.apps) if (a.sound === undefined) a.sound = true;
   }

@@ -126,6 +126,13 @@ function attachHandlers(wc, entry, isPopup) {
     if (disposition === 'new-window' && (links.isBlank(url) || links.isInternal(url, svc) || links.isAuthUrl(url))) {
       return { action: 'allow', outlivesOpener: false, overrideBrowserWindowOptions: popupOptions(entry) };
     }
+    // window.open('') without features, pointed at its real URL afterwards
+    // (a common way to open a link without a referrer). Let it open hidden:
+    // will-navigate below sends an ordinary link to the browser and closes
+    // it; anything that stays is shown by did-create-window.
+    if (links.isBlank(url)) {
+      return { action: 'allow', outlivesOpener: false, overrideBrowserWindowOptions: { ...popupOptions(entry), show: false } };
+    }
     links.openExternal(url, svc);
     return { action: 'deny' };
   });
@@ -134,6 +141,7 @@ function attachHandlers(wc, entry, isPopup) {
     byWebContents.set(child.webContents.id, entry);
     child.webContents.setBackgroundThrottling(false);
     attachHandlers(child.webContents, entry, true);
+    if (!child.isVisible()) setTimeout(() => !child.isDestroyed() && child.show(), 1200);
     child.webContents.on('destroyed', () => byWebContents.delete(child.webContents.id));
   });
 
@@ -167,6 +175,9 @@ function attachHandlers(wc, entry, isPopup) {
 // client but never a sign-in or landing page.
 const resumable = (service, url) => !!service.resume && service.resume.test(url);
 
+const MAX_RETRIES = 5; // 15 s, 30 s, 1 min, 2 min, 4 min
+const RETRY_BASE_MS = 15000;
+
 function create(spaceId, serviceKey, service) {
   const key = keyOf(spaceId, serviceKey);
   if (entries.has(key)) return entries.get(key);
@@ -198,7 +209,7 @@ function create(spaceId, serviceKey, service) {
     const rule = (service.landingRedirects || []).find((r) => r.match.test(url));
     if (rule) {
       console.log(`[view ${key}] landing page, redirecting to sign-in`);
-      wc.loadURL(rule.to);
+      wc.loadURL(rule.to).catch(() => {});
     } else if (resumable(service, url)) hooks.onUrl(entry, url);
   });
   wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
@@ -207,11 +218,25 @@ function create(spaceId, serviceKey, service) {
   wc.on('page-favicon-updated', (_e, favicons) => {
     if (favicons && favicons[0] && links.isInternal(wc.getURL(), service)) hooks.onFavicon(entry, favicons[0]);
   });
+  // Retry a failed load with a growing delay, a few times. Any new main-frame
+  // navigation (the user reloading, a redirect) cancels the pending retry, so
+  // it can never reload a page that has since loaded fine.
+  wc.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) clearTimeout(entry.retry);
+  });
+  wc.on('did-finish-load', () => {
+    clearTimeout(entry.retry);
+    entry.failures = 0;
+  });
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3) return; // -3 = aborted (redirects, user nav)
-    console.warn(`[view ${key}] load failed ${code} ${desc} ${url}`);
+    console.warn(`[view ${key}] load failed ${code} ${desc} ${String(url).split(/[?#]/)[0]}`);
     clearTimeout(entry.retry);
-    entry.retry = setTimeout(() => !wc.isDestroyed() && wc.reload(), 15000);
+    // Certificate errors and redirect loops will not fix themselves.
+    const permanent = (code <= -200 && code > -300) || code === -310;
+    entry.failures = (entry.failures || 0) + 1;
+    if (permanent || entry.failures > MAX_RETRIES) return;
+    entry.retry = setTimeout(() => !wc.isDestroyed() && wc.reload(), RETRY_BASE_MS * 2 ** (entry.failures - 1));
   });
   wc.on('render-process-gone', (_e, details) => {
     console.error(`[view ${key}] renderer gone: ${details.reason}`);
