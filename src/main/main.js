@@ -543,6 +543,13 @@ app.on('web-contents-created', (_e, contents) => {
 });
 
 app.whenReady().then(() => {
+  // The built app gets its icon from the bundle (build/icon.png via
+  // electron-builder); under `npm start` set the Dock icon by hand.
+  if (process.platform === 'darwin' && !app.isPackaged) {
+    try {
+      app.dock.setIcon(path.join(__dirname, '..', '..', 'build', 'icon.png'));
+    } catch {}
+  }
   cfg = config.load();
   console.log(`[workstation] userData=${app.getPath('userData')} spaces=${cfg.spaces.length} UA="${USER_AGENT}"`);
   registerIpc();
