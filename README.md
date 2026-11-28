@@ -38,7 +38,8 @@ npm start        # also compiles the Bluetooth helper (native/ble-scan.swift) wh
 npm run dist        # -> dist/mac-arm64/Workstation.app (unsigned, ad-hoc signed for local use)
 ```
 
-Copy `Workstation.app` to `/Applications` if you like. `npm start` and the built app share the same
+Copy `Workstation.app` to `/Applications` if you like, or let `npm run update-app` do both: it builds,
+then replaces `/Applications/Workstation.app` (quitting and restarting it if it is running). `npm start` and the built app share the same
 data in `~/Library/Application Support/Workstation/`.
 
 To try things without touching your real data:

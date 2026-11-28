@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node --test",
     "build:ble": "mkdir -p native/build && swiftc -O -o native/build/ble-scan native/ble-scan.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/ble-scan-Info.plist && codesign --force --sign - native/build/ble-scan",
-    "dist": "npm run build:ble && electron-builder --mac dir --arm64 && codesign --force --sign - --identifier local.jorge.workstation.ble-scan dist/mac-arm64/Workstation.app/Contents/Resources/ble-scan && codesign --force --deep --sign - --identifier local.jorge.workstation dist/mac-arm64/Workstation.app"
+    "dist": "npm run build:ble && electron-builder --mac dir --arm64 && codesign --force --sign - --identifier local.jorge.workstation.ble-scan dist/mac-arm64/Workstation.app/Contents/Resources/ble-scan && codesign --force --deep --sign - --identifier local.jorge.workstation dist/mac-arm64/Workstation.app",
+    "update-app": "scripts/update-app.sh"
   },
   "build": {
     "appId": "local.jorge.workstation",
