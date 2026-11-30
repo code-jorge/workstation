@@ -1,9 +1,10 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, ipcMain, Menu, dialog, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, screen, session, shell } = require('electron');
 const { USER_AGENT } = require('./ua');
 const { dockBadge } = require('./dock-badge');
+const notify = require('./notify');
 
 // --- App identity & data location -----------------------------------------
 // Fix the name and userData path so `npm start` and the packaged .app share
@@ -113,6 +114,24 @@ function updateDock() {
   else app.setBadgeCount(Number.parseInt(text, 10) || 0);
 }
 
+// macOS keeps notification settings per bundle ID; a Dock badge only shows
+// when Workstation is allowed notifications with badges. This opens its page.
+function bundleId() {
+  try {
+    const plist = fs.readFileSync(path.join(process.resourcesPath, '..', 'Info.plist'), 'utf8');
+    const m = plist.match(/<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+function openNotificationSettings() {
+  const id = bundleId();
+  const base = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
+  return shell.openExternal(id ? `${base}?id=${encodeURIComponent(id)}` : base).catch(() => {});
+}
+
 // --- views ------------------------------------------------------------------
 function ensureView(space, key) {
   const service = serviceFor(space, key);
@@ -163,6 +182,30 @@ function startViews() {
   setTimeout(next, 1500);
 }
 
+// The picture on the right of a notification (drawn by the shell, see
+// src/shell/notification-image.js). With a picture from the page (a contact
+// photo, say): that picture, with the app icon in the corner, or the workspace
+// avatar for Mail and Calendar. Without one: the app icon with the workspace
+// avatar in the corner, or the workspace avatar alone.
+async function notificationImage(space, a, ses, picture) {
+  if (!win || win.isDestroyed()) return null;
+  const avatarSrc = space.avatar ? await notify.remoteImage(space.avatar, ses, true) : null;
+  const avatar = avatarSrc
+    ? { src: avatarSrc, shape: 'circle' }
+    : { letter: space.initial || initialOf(space.name), color: space.color, shape: 'circle' };
+  let appIcon = null;
+  if (a) {
+    const service = findService(a.type) || {};
+    const src = service.icon ? notify.bundledImage(service.icon) : await notify.remoteImage(cfg.favicons[a.type], ses, true);
+    appIcon = src ? { src, shape: 'tile' } : { letter: appName(a)[0], color: service.color, shape: 'tile' };
+  }
+  let spec;
+  if (picture) spec = { main: { src: picture, shape: 'circle' }, corner: appIcon || avatar };
+  else spec = appIcon ? { main: appIcon, corner: avatar } : { main: avatar, corner: null };
+  const result = await win.webContents.executeJavaScript(`composeNotificationImage(${JSON.stringify(spec)})`, true);
+  return typeof result === 'string' && result.startsWith('data:image/png') ? result : null;
+}
+
 const viewHooks = {
   soundFor,
   onBadge(key, badge) {
@@ -199,6 +242,23 @@ const viewHooks = {
     if (!a || a.lastUrl === url) return;
     a.lastUrl = url;
     config.save();
+  },
+  onNotify(entry, wc, n) {
+    const space = spaceById(entry.spaceId);
+    if (!space) return;
+    const a = appById(space, entry.serviceKey);
+    const label = a ? appName(a) : (findService(entry.serviceKey) || {}).name || entry.serviceKey;
+    notify
+      .show(wc, n, {
+        subtitle: `${label} · ${space.name}`,
+        silent: !soundFor(entry),
+        compose: (picture) => notificationImage(space, a, wc.session, picture),
+        onClick: () => viewHooks.onNotificationClick(entry),
+      })
+      .catch((err) => console.error('[notify] could not show a notification', err.message));
+  },
+  onNotifyClose(wc, id) {
+    notify.close(wc, id);
   },
   onNotificationClick(entry) {
     if (!win) return;
@@ -442,6 +502,7 @@ function registerIpc() {
     setOverlay: (on) => views.setOverlay(on),
     navigate: (action) => navigate(action),
     passkeyAction: (id, action) => hybrid.action(id, action),
+    openNotificationSettings,
   };
   for (const [name, fn] of Object.entries(handlers)) {
     ipcMain.handle(`shell:${name}`, (e, ...args) => {

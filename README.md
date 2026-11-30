@@ -28,6 +28,8 @@ with one click or <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd>, and never get signe
 - 🔴 **Unread badges that make sense.** Unread Gmail shows on each workspace, and Slack and WhatsApp
   show their own counts. The Dock adds up your unread mail, or shows a red dot when only an app is
   waiting on you. Leave out any workspace or app you don't want nagging you.
+- 💬 **Notifications that tell you where they're from.** Every banner names the app and workspace
+  ("WhatsApp · Personal") and shows the sender's picture with the app's icon in the corner.
 - 🔕 **Sound where you want it.** Turn notification sounds off per workspace or per app. Calls and
   huddles keep their audio.
 - 🧩 **Add the apps you use.** Slack, WhatsApp, Notion and Linear, even the same one twice (two Slack

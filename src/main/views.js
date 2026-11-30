@@ -64,6 +64,14 @@ function init(window, h) {
     if (!/(^|\.)(googleusercontent\.com|google\.com|gstatic\.com)$/.test(host)) return;
     hooks.onAvatar(entry, url);
   });
+  // The page's notifications, shown by main (main/notify.js).
+  ipcMain.on('ws:notify', (e, n) => {
+    const entry = byWebContents.get(e.sender.id);
+    if (entry && n && typeof n === 'object') hooks.onNotify(entry, e.sender, n);
+  });
+  ipcMain.on('ws:notify-close', (e, id) => {
+    if (byWebContents.get(e.sender.id)) hooks.onNotifyClose(e.sender, id);
+  });
   ipcMain.on('ws:notification-click', (e) => {
     const entry = byWebContents.get(e.sender.id);
     if (entry) hooks.onNotificationClick(entry);

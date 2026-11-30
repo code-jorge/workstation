@@ -6,9 +6,11 @@
 // 1. Patches the page's main world:
 //    - navigator.userAgentData gains the "Google Chrome" brand (matches the UA
 //      and Sec-CH-UA headers set in the main process).
-//    - window.Notification / showNotification are wrapped so that
-//      notifications are forced silent when this Space/app has sound off, and
-//      so that a click focuses the app and switches to this view.
+//    - window.Notification is replaced so that Workstation shows the
+//      notification itself, naming the app and workspace (main/notify.js).
+//      Notifications follow the Space/app sound switch, and a click focuses
+//      the app and switches to this view. showNotification (service workers)
+//      is only wrapped to follow the sound switch.
 //    - Short notification chimes the page plays itself (Slack, WhatsApp) are
 //      muted while sound is off. See isChime() for the exact heuristic.
 //    - navigator.credentials.get() for passkeys is routed to main, which
@@ -22,9 +24,22 @@ ipcRenderer.on('ws:sound', (_e, value) => {
   soundOn = !!value;
 });
 
+let notificationListener = null;
+ipcRenderer.on('ws:notification-event', (_e, id, type) => {
+  try {
+    if (notificationListener) notificationListener(id, type);
+  } catch {}
+});
+
 const bridge = {
   soundOn: () => soundOn,
   notificationClicked: () => ipcRenderer.send('ws:notification-click'),
+  // Notifications shown by main (main/notify.js); events come back by id.
+  notify: (n) => ipcRenderer.send('ws:notify', n),
+  notifyClose: (id) => ipcRenderer.send('ws:notify-close', String(id)),
+  onNotificationEvent: (cb) => {
+    notificationListener = cb;
+  },
   // Passkey sign-in by QR code (main/hybrid). Resolves to { assertion } |
   // { fallback: true } | { error, message }; never rejects.
   passkeyGet: (request) =>
@@ -90,18 +105,153 @@ function mainWorldPatch(bridge, chromeMajor) {
     if (!bridge.soundOn()) opts.silent = true;
     return opts;
   };
+  // `new Notification()` is shown by Workstation itself (main/notify.js), so
+  // the banner can name the app and workspace. This stand-in keeps the Web
+  // API's shape: the same properties, close(), onclick/onshow/onclose/onerror
+  // and events. Without permission it hands over to the original, which
+  // fires its usual error.
   const OrigNotification = window.Notification;
   if (OrigNotification) {
-    class Notification extends OrigNotification {
+    const state = new WeakMap();
+    const live = new Map(); // id -> Notification, until it closes
+    let seq = 0;
+    const HANDLERS = ['click', 'show', 'close', 'error'];
+
+    // blob:/data: icons only exist in this page: send them as data: URLs.
+    // http(s) icons are fetched by main with this workspace's cookies.
+    const resolveIcon = async (icon) => {
+      if (!icon) return '';
+      let url;
+      try {
+        url = new URL(icon, location.href);
+      } catch {
+        return '';
+      }
+      if (url.protocol === 'data:') return url.href;
+      if (url.protocol === 'https:') return url.href;
+      if (url.protocol !== 'blob:') return '';
+      try {
+        const blob = await (await fetch(url.href)).blob();
+        if (blob.size > 2 * 1024 * 1024) return '';
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(blob);
+        });
+      } catch {
+        return '';
+      }
+    };
+
+    const fire = (n, type) => {
+      const s = state.get(n);
+      if (!s) return;
+      if (type === 'close' || type === 'error') live.delete(s.id);
+      const event = new Event(type, { cancelable: type === 'click' });
+      try {
+        n.dispatchEvent(event);
+      } catch {}
+      const handler = s.handlers[type];
+      if (typeof handler === 'function') {
+        try {
+          handler.call(n, event);
+        } catch (err) {
+          setTimeout(() => {
+            throw err;
+          });
+        }
+      }
+    };
+    bridge.onNotificationEvent((id, type) => {
+      const n = live.get(String(id));
+      if (n && HANDLERS.includes(type)) fire(n, type);
+    });
+
+    class Notification extends EventTarget {
       constructor(title, options) {
-        super(title, silenceIfMuted(options));
-        this.addEventListener('click', () => {
+        if (arguments.length < 1) throw new TypeError("Failed to construct 'Notification': 1 argument required, but only 0 present.");
+        if (OrigNotification.permission !== 'granted') {
+          const orig = new OrigNotification(title, silenceIfMuted(options));
+          orig.addEventListener('click', () => {
+            try {
+              bridge.notificationClicked();
+            } catch {}
+          });
+          return orig;
+        }
+        super();
+        const o = options && typeof options === 'object' ? options : {};
+        const str = (v) => (v === undefined || v === null ? '' : String(v));
+        const s = {
+          id: String(++seq),
+          title: String(title),
+          body: str(o.body),
+          icon: str(o.icon),
+          image: str(o.image),
+          badge: str(o.badge),
+          tag: str(o.tag),
+          lang: str(o.lang),
+          dir: ['ltr', 'rtl'].includes(o.dir) ? o.dir : 'auto',
+          data: o.data === undefined ? null : o.data,
+          silent: o.silent === undefined || o.silent === null ? null : !!o.silent,
+          requireInteraction: !!o.requireInteraction,
+          renotify: !!o.renotify,
+          timestamp: Number.isFinite(o.timestamp) ? o.timestamp : Date.now(),
+          handlers: {},
+        };
+        state.set(this, s);
+        live.set(s.id, this);
+        resolveIcon(s.icon || s.image).then((icon) => {
           try {
-            bridge.notificationClicked();
-          } catch {}
+            bridge.notify({ id: s.id, title: s.title, body: s.body, icon, tag: s.tag, silent: s.silent === true || !bridge.soundOn() });
+          } catch {
+            fire(this, 'error');
+          }
         });
       }
+      close() {
+        const s = state.get(this);
+        if (!s || !live.has(s.id)) return;
+        bridge.notifyClose(s.id);
+        setTimeout(() => fire(this, 'close'));
+      }
     }
+    const proto = Notification.prototype;
+    const getter = (name, fn) => Object.defineProperty(proto, name, { get: mark(fn, `get ${name}`), configurable: true, enumerable: true });
+    for (const name of ['title', 'body', 'icon', 'image', 'badge', 'tag', 'lang', 'dir', 'data', 'requireInteraction', 'renotify', 'timestamp']) {
+      getter(name, function () {
+        const s = state.get(this);
+        return s ? s[name] : undefined;
+      });
+    }
+    getter('silent', function () {
+      const s = state.get(this);
+      return s ? s.silent : undefined;
+    });
+    getter('actions', () => []);
+    getter('vibrate', () => []);
+    for (const type of HANDLERS) {
+      Object.defineProperty(proto, `on${type}`, {
+        get: mark(function () {
+          const s = state.get(this);
+          return (s && s.handlers[type]) || null;
+        }, `get on${type}`),
+        set: mark(function (fn) {
+          const s = state.get(this);
+          if (s) s.handlers[type] = typeof fn === 'function' ? fn : null;
+        }, `set on${type}`),
+        configurable: true,
+        enumerable: true,
+      });
+    }
+    mark(proto.close, 'close');
+    Object.defineProperty(proto, Symbol.toStringTag, { value: 'Notification', configurable: true });
+    Object.defineProperty(Notification, 'permission', { get: mark(() => OrigNotification.permission, 'get permission'), configurable: true, enumerable: true });
+    Object.defineProperty(Notification, 'maxActions', { get: mark(() => OrigNotification.maxActions || 0, 'get maxActions'), configurable: true, enumerable: true });
+    Notification.requestPermission = mark(function requestPermission(callback) {
+      return OrigNotification.requestPermission(callback);
+    }, 'requestPermission');
     mark(Notification, 'Notification');
     window.Notification = Notification;
   }

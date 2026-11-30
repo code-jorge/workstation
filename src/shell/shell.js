@@ -306,8 +306,10 @@ function aboutTab() {
     section(
       'Unread badges',
       p('The number on a workspace is its Gmail inbox unread count. Slack and WhatsApp show their own counts on their icons.'),
-      p('The Dock icon shows the total Gmail unread count across workspaces. When there is no unread mail but an app has something unread, it shows a dot instead. Turn off a workspace’s or app’s “Dock badge” switch to leave it out; a workspace’s switch also covers all apps in it.'),
       p('Slack counts mentions and direct messages; channels that are unread without a mention show a dot. A small dot on a workspace you are not in means one of its apps has something unread.'),
+      p('The Dock icon shows the total Gmail unread count across workspaces. When there is no unread mail but an app has something unread, it shows a dot instead. Turn off a workspace’s or app’s “Dock badge” switch to leave it out; a workspace’s switch also covers all apps in it.'),
+      p('If the Dock icon never shows a badge, macOS is hiding it. Open System Settings → Notifications → Workstation and turn on “Allow notifications” and “Badges”.'),
+      h('button', { class: 'secondary', style: { marginTop: '4px' }, onclick: () => api.openNotificationSettings() }, 'Open Notification Settings'),
     ),
     section(
       'Links',

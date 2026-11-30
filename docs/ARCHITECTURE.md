@@ -86,13 +86,29 @@ workspace's switch covers its apps. Strategies follow `ferdium/ferdium-recipes`:
 
 ## Notifications and sounds
 
-The preload installs a wrapper over the page's `window.Notification` and
+The preload replaces the page's `window.Notification` and wraps
 `ServiceWorkerRegistration.prototype.showNotification`, using `contextBridge.executeInMainWorld`.
 
-- **Silence.** While sound is off for that workspace or app, every notification is created with
-  `silent: true`. The flag is pushed live from main.
-- **Clicks.** A click on a page-created notification calls back into main, which shows and focuses
-  the window and selects the view that raised it.
+- **Shown by Workstation.** With permission granted, `new Notification()` returns a stand-in with
+  the Web API's shape (properties, `close()`, `on*` handlers, events). It sends the title, body,
+  icon and tag to main (`ws:notify`), and `main/notify.js` shows an Electron `Notification`:
+  - subtitle: `<app> · <workspace>`, e.g. "WhatsApp · Personal"
+  - picture on the right, drawn by the shell (`shell/notification-image.js`) on a canvas: the
+    page's icon with the app icon in the corner (the workspace avatar for Mail and Calendar), or,
+    without one, the app icon with the workspace avatar in the corner. Images reach the canvas as
+    `data:` URLs: `blob:` icons are read in the page, `https:` icons, avatars and favicons are
+    fetched with the workspace's session.
+  - `show`, `click`, `close` and `failed` go back to the page by id (`ws:notification-event`) as
+    `show`, `click`, `close` and `error`. The same tag from the same page replaces the previous
+    notification.
+  - The big icon on the left is always Workstation's: macOS has no supported per-notification icon.
+
+  Without permission the stand-in returns the original `Notification`, which fails as usual.
+  Service-worker notifications keep Chromium's look.
+- **Silence.** While sound is off for that workspace or app, every notification is shown silent. The
+  flag is pushed live from main.
+- **Clicks.** A click calls into main, which shows and focuses the window and selects the view that
+  raised it.
 - **Effective flag.** For Mail and Calendar it is the workspace's flag. For an app it is the workspace's
   flag AND the app's flag.
 - **Chimes.** Slack and WhatsApp also play chimes through the page. While sound is off, the preload

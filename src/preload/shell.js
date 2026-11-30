@@ -28,4 +28,5 @@ contextBridge.exposeInMainWorld('workstation', {
   onPasskeyStatus: (cb) => ipcRenderer.on('shell:passkeyStatus', (_e, status) => cb(status)),
   onPasskeyClose: (cb) => ipcRenderer.on('shell:passkeyClose', (_e, id) => cb(id)),
   passkeyAction: (id, action) => invoke('passkeyAction', id, action),
+  openNotificationSettings: () => invoke('openNotificationSettings'),
 });
