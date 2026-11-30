@@ -57,7 +57,11 @@ function load() {
     if (typeof s.name !== 'string') s.name = 'Workspace';
     s.apps = Array.isArray(s.apps) ? s.apps.filter((a) => isObject(a) && typeof a.id === 'string' && typeof a.type === 'string') : [];
     if (s.sound === undefined) s.sound = true;
-    for (const a of s.apps) if (a.sound === undefined) a.sound = true;
+    if (s.dock === undefined) s.dock = true;
+    for (const a of s.apps) {
+      if (a.sound === undefined) a.sound = true;
+      if (a.dock === undefined) a.dock = true;
+    }
   }
   return data;
 }

@@ -232,6 +232,7 @@ function appRow(s, a) {
       true,
     ),
     checkbox('Notification sounds', a.sound !== false, (v) => api.updateApp(s.id, a.id, { sound: v })),
+    checkbox('Dock badge', a.dock !== false, (v) => api.updateApp(s.id, a.id, { dock: v })),
     h('div', { class: 'spacer' }),
     h(
       'button',
@@ -266,7 +267,12 @@ function workspaceRow(s) {
           svg(TRASH_ICON),
         ),
       ),
-      h('div', { class: 'row' }, checkbox('Notification sounds', s.sound !== false, (v) => api.updateSpace(s.id, { sound: v }))),
+      h(
+        'div',
+        { class: 'row' },
+        checkbox('Notification sounds', s.sound !== false, (v) => api.updateSpace(s.id, { sound: v })),
+        checkbox('Dock badge', s.dock !== false, (v) => api.updateSpace(s.id, { dock: v })),
+      ),
       h(
         'div',
         { class: 'apps-list' },
@@ -299,7 +305,8 @@ function aboutTab() {
     ),
     section(
       'Unread badges',
-      p('The number on a workspace is its Gmail inbox unread count. Slack and WhatsApp show their own counts on their icons, and the Dock icon shows the total.'),
+      p('The number on a workspace is its Gmail inbox unread count. Slack and WhatsApp show their own counts on their icons.'),
+      p('The Dock icon shows the total Gmail unread count across workspaces. When there is no unread mail but an app has something unread, it shows a dot instead. Turn off a workspace’s or app’s “Dock badge” switch to leave it out; a workspace’s switch also covers all apps in it.'),
       p('Slack counts mentions and direct messages; channels that are unread without a mention show a dot. A small dot on a workspace you are not in means one of its apps has something unread.'),
     ),
     section(

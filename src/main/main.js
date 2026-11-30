@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow, ipcMain, Menu, dialog, screen, session } = require('electron');
 const { USER_AGENT } = require('./ua');
+const { dockBadge } = require('./dock-badge');
 
 // --- App identity & data location -----------------------------------------
 // Fix the name and userData path so `npm start` and the packaged .app share
@@ -103,10 +104,13 @@ function pushState() {
   });
 }
 
+let dockShown = null;
 function updateDock() {
-  const total = Object.values(badges).reduce((n, b) => n + (b.count || 0), 0);
-  if (process.platform === 'darwin') app.dock.setBadge(total > 0 ? String(total) : '');
-  else app.setBadgeCount(total);
+  const text = dockBadge(cfg.spaces, badges);
+  if (text === dockShown) return;
+  dockShown = text;
+  if (process.platform === 'darwin') app.dock.setBadge(text);
+  else app.setBadgeCount(Number.parseInt(text, 10) || 0);
 }
 
 // --- views ------------------------------------------------------------------
@@ -234,6 +238,7 @@ function addSpace(fields = {}) {
     initial: initialOf(name), // fallback avatar until Gmail's picture is known
     color: isColor(fields.color) ? fields.color : config.nextColor(),
     sound: true,
+    dock: true,
     apps: [],
   };
   cfg.spaces.push(space);
@@ -254,6 +259,10 @@ function updateSpace(spaceId, patch = {}) {
   if (typeof patch.sound === 'boolean') {
     space.sound = patch.sound;
     broadcastSound(spaceId);
+  }
+  if (typeof patch.dock === 'boolean') {
+    space.dock = patch.dock;
+    updateDock();
   }
   config.save();
   pushState();
@@ -307,7 +316,7 @@ function reorderApp(spaceId, appId, toIndex) {
 function addApp(spaceId, type) {
   const space = spaceById(spaceId);
   if (!space || !APPS.some((a) => a.id === type)) return null;
-  const a = { id: config.newId(), type, sound: true };
+  const a = { id: config.newId(), type, sound: true, dock: true };
   space.apps.push(a);
   ensureView(space, a.id);
   select(spaceId, a.id);
@@ -321,6 +330,10 @@ function updateApp(spaceId, appId, patch = {}) {
   if (typeof patch.sound === 'boolean') {
     a.sound = patch.sound;
     broadcastSound(spaceId);
+  }
+  if (typeof patch.dock === 'boolean') {
+    a.dock = patch.dock;
+    updateDock();
   }
   config.save();
   pushState();
@@ -378,6 +391,7 @@ function contextMenu(spaceId, key) {
     template = [
       { label: space.name, enabled: false },
       { label: 'Notification sounds', type: 'checkbox', checked: space.sound !== false, click: (i) => updateSpace(spaceId, { sound: i.checked }) },
+      { label: 'Show in Dock badge', type: 'checkbox', checked: space.dock !== false, click: (i) => updateSpace(spaceId, { dock: i.checked }) },
       { type: 'separator' },
       ...SPACE_SERVICES.map((s) => ({ label: `Reload ${s.name}`, click: () => navigate('reload', views.get(views.keyOf(spaceId, s.id))) })),
       { type: 'separator' },
@@ -394,6 +408,12 @@ function contextMenu(spaceId, key) {
         type: 'checkbox',
         checked: a.sound !== false,
         click: (i) => updateApp(spaceId, key, { sound: i.checked }),
+      },
+      {
+        label: space.dock === false ? 'Show in Dock badge (workspace is hidden)' : 'Show in Dock badge',
+        type: 'checkbox',
+        checked: a.dock !== false,
+        click: (i) => updateApp(spaceId, key, { dock: i.checked }),
       },
       { type: 'separator' },
       { label: 'Reload', click: () => navigate('reload', views.get(views.keyOf(spaceId, key))) },
