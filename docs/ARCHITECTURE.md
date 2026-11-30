@@ -70,8 +70,10 @@ See `src/main/ua.js`.
 ## Badges
 
 `preload/service.js` runs every 2 s per view and reports `{count, dot}` over IPC on change. Main
-keeps the totals, updates the sidebar and sets the Dock badge to the sum. Strategies follow
-`ferdium/ferdium-recipes`:
+keeps the per-view badges and updates the sidebar. The Dock badge (`main/dock-badge.js`) is the sum
+of the workspaces' Gmail counts; with no unread mail it is a dot (`•`) when any app has a count or
+a dot; otherwise empty. Workspaces and apps whose `dock` switch is off are left out, and a
+workspace's switch covers its apps. Strategies follow `ferdium/ferdium-recipes`:
 
 | Service  | Signal |
 |----------|--------|

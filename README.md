@@ -1,92 +1,70 @@
-# Workstation
+<p align="center">
+  <img src="build/icon.png" width="128" height="128" alt="Workstation icon">
+</p>
 
-A small personal macOS app that keeps several Google accounts (Gmail + Calendar) and a few web apps
-(Notion, WhatsApp, Slack, Linear) in one window, each account fully isolated. It is built with Electron, so
-Chromium handles calls, huddles and screen sharing.
+<h1 align="center">Workstation</h1>
 
-- **Workspaces**: one workspace is one Google account. Each workspace has its own persistent sign-in, shared by
-  its Mail, Calendar and apps, so "Sign in with Google" inside Slack or Notion reuses that account.
-  Workspaces never share cookies.
-- **Sidebar**, top to bottom:
-  1. Workspaces
-  2. a flexible gap
-  3. the active workspace's apps, then **+** (add an app). This region scrolls when it overflows.
-  4. a divider
-  5. Settings (gear)
-- **Top bar**: switches between Mail and Calendar for the active workspace. Both stay loaded, so
-  switching is instant. It also has back, forward and reload buttons.
-- **Unread badges**: Gmail's count shows on the workspace. Slack and WhatsApp counts show on
-  their icons (Notion and Linear have no badge). The Dock shows the total. All views keep running in the background.
-- **Notification sounds**: toggle per workspace and per app in Settings, or right-click a sidebar icon.
-  Clicking a notification brings up the right workspace or app.
-- **Passkeys by QR code**: when a sign-in page asks for a passkey, Workstation shows a QR code. Scan
-  it with your phone and approve the sign-in there (as in Chrome's "use a phone or tablet"). Bluetooth
-  must be on, on both devices. "Use a security key instead" hands the request back to Chromium.
-- **Links** open in your default browser. Sign-in/SSO flows, Slack's huddle window and the
-  services' own pages stay in the app.
+<p align="center">
+  <b>All your Google accounts and the apps you live in, in one calm window.</b><br>
+  Gmail, Calendar, Slack, WhatsApp, Notion and Linear, with each account kept completely separate.
+</p>
 
-## Run
+<p align="center">
+  <img src="docs/screenshots/workspace.png" alt="Workstation with three workspaces, unread badges and the Work workspace's apps in the sidebar">
+</p>
 
-```sh
-npm install
-npm start        # also compiles the Bluetooth helper (native/ble-scan.swift) when needed; needs Xcode's swiftc
-```
+## Why
 
-## Build a local app
+Juggling a personal Gmail, a work Gmail and a side-project Gmail across browser profiles gets old fast.
+Workstation gives each Google account its own **workspace** with its own Mail, Calendar and apps. Switch
+with one click or <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd>, and never get signed into the wrong account again.
 
-```sh
-npm run dist        # -> dist/mac-arm64/Workstation.app (unsigned, ad-hoc signed for local use)
-```
+## What you get
 
-Copy `Workstation.app` to `/Applications` if you like, or let `npm run update-app` do both: it builds,
-then replaces `/Applications/Workstation.app` (quitting and restarting it if it is running). `npm start` and the built app share the same
-data in `~/Library/Application Support/Workstation/`.
+- 🗂️ **Workspaces, one per Google account.** Mail, Calendar and every app in a workspace share one
+  sign-in, so "Sign in with Google" inside Slack or Notion just works. Workspaces never see each other.
+- ⚡ **Instant switching.** Everything stays loaded in the background, so jumping between Mail and
+  Calendar, or between workspaces, is immediate.
+- 🔴 **Unread badges that make sense.** Unread Gmail shows on each workspace, and Slack and WhatsApp
+  show their own counts. The Dock adds up your unread mail, or shows a red dot when only an app is
+  waiting on you. Leave out any workspace or app you don't want nagging you.
+- 🔕 **Sound where you want it.** Turn notification sounds off per workspace or per app. Calls and
+  huddles keep their audio.
+- 🧩 **Add the apps you use.** Slack, WhatsApp, Notion and Linear, even the same one twice (two Slack
+  teams, say).
+- 📞 **Calls and screen sharing** work the same as in Chrome.
+- 🔑 **Passkeys from your phone.** When a sign-in asks for a passkey, scan the QR code with your phone
+  and approve it there.
+- 🔗 **Links open in your browser**, while sign-ins and each app's own pages stay inside.
 
-To try things without touching your real data:
+<p align="center">
+  <img src="docs/screenshots/settings.png" alt="Settings: each workspace and app has switches for notification sounds and the Dock badge">
+</p>
 
-```sh
-WORKSTATION_USER_DATA=/tmp/ws-scratch npm start
-```
+## Getting started
 
-## Add a workspace
+1. Install it with `npm install && npm run update-app` (see [Development](docs/DEVELOPMENT.md) for
+   details).
+2. Open Settings (<kbd>⌘</kbd><kbd>,</kbd>) and click **Add workspace**. Pick a name and a colour, then
+   sign in with that Google account. Calendar picks up the same sign-in.
+3. Click **+** at the bottom of the sidebar to add apps to the workspace.
+4. Right-click any sidebar icon for quick switches like sounds and the Dock badge.
 
-Open Settings (gear, or ⌘,) and click **Add workspace**. You can also use *workspaces → Add workspace* in the
-menu bar, or the button shown on first launch. Pick a name and colour. The workspace opens on
-Google's sign-in page; sign in with that account. Calendar signs in with it too.
-Use ⌘1…⌘9 to jump between workspaces, and ⌥⌘1 / ⌥⌘2 for Mail / Calendar.
+Closing the window keeps Workstation running so badges and notifications stay current. <kbd>⌘</kbd><kbd>Q</kbd> quits.
 
-## Add an app to a workspace
+## Shortcuts
 
-Select the workspace, then click **+** above the divider at the bottom of the sidebar and pick an app.
-Each workspace has its own set of apps, and the same app can be added more than once (two Slack
-teams, say): each Slack tile reopens on the team it was last showing. Right-click an app for sound, reload and remove. Rename,
-reorder, recolour and remove workspaces in Settings.
+| Keys | Does |
+|---|---|
+| <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd> | Switch workspace |
+| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>1</kbd> / <kbd>2</kbd> | Mail / Calendar |
+| <kbd>⌘</kbd><kbd>[</kbd> / <kbd>]</kbd> | Back / Forward |
+| <kbd>⌘</kbd><kbd>R</kbd> | Reload |
+| <kbd>⌘</kbd><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> | Zoom |
+| <kbd>⌘</kbd><kbd>,</kbd> | Settings |
 
-Adding a new kind of app (another web service) means one entry in `src/catalogue.js`; see
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#adding-an-app-to-the-catalogue).
+## More
 
-## Known limitations
-
-- **Google sign-in** depends on Google accepting the embedded Chromium. Workstation presents a
-  genuine-looking Chrome identity (see ARCHITECTURE). If Google still says *"This browser or app may
-  not be secure"*, that is Google-side detection and there is no reliable fix inside the app.
-- **Sound off** silences desktop notifications and the short chimes Slack and WhatsApp play through
-  the page. This rests on a heuristic: detached `Audio()` objects with a normal URL, and Web Audio
-  clips under 4 s. A chime that doesn't fit those rules may still be heard. Slack's own in-huddle
-  join/leave blips may also be silenced while sound is off. Call audio, voice notes and videos are
-  never affected. The webContents is never muted, because that would kill huddle audio.
-- Notifications that a service shows from its **service worker** respect the sound switch, but
-  clicking them may not switch to the right view.
-- **Badges** come from each site's current page structure, following the Ferdium recipes. When Slack
-  or WhatsApp redesign, a badge can stop updating until its selector is fixed in
-  `src/preload/service.js`.
-- **Slack's badge** counts mentions and DMs. Channels that are unread without a mention show as a
-  grey dot, not a number.
-- **macOS privacy prompts**: in development the prompts name "Electron". The built app is ad-hoc
-  signed, so macOS may ask for mic, camera or screen access again after each rebuild. Screen sharing
-  uses the macOS system picker (macOS 15+); older macOS gets a simple menu of screens and windows.
-- **Passkeys by QR code** cover sign-in (`get()`) in the top frame of https pages only. Creating
-  passkeys, passkeys in iframes, autofill (conditional) passkeys, extensions and "remember this phone"
-  linking are not supported. The rpId check has no public-suffix list (see ARCHITECTURE). The first
-  use triggers a macOS Bluetooth prompt; in development it may name the terminal or "ble-scan".
-- No auto-update, code signing, notarisation, telemetry, search or tests, by design.
+- [Development](docs/DEVELOPMENT.md): run from source, build, test
+- [Architecture](docs/ARCHITECTURE.md): how it works under the hood
+- [Known limitations](docs/KNOWN-LIMITATIONS.md)
