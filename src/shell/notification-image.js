@@ -8,6 +8,8 @@
 // Part: { src, shape } | { letter, color, shape }, shape 'circle' | 'tile'
 //   circle: a photo or workspace avatar, clipped round.
 //   tile:   an app icon on a white rounded square, like the sidebar tiles.
+// The corner part is drawn bare: no white ring around it, and an app icon
+// sits on transparency instead of a white tile.
 
 // eslint-disable-next-line no-unused-vars
 async function composeNotificationImage(spec) {
@@ -34,7 +36,16 @@ async function composeNotificationImage(spec) {
     g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, x, y, size, size);
   };
 
-  const draw = async (part, x, y, size) => {
+  const draw = async (part, x, y, size, bare = false) => {
+    if (bare && part.src && part.shape === 'tile') {
+      // Whole icon, its own transparency kept: no tile, no clip.
+      const img = await load(part.src);
+      const k = size / Math.max(img.naturalWidth, img.naturalHeight);
+      const w = img.naturalWidth * k;
+      const h = img.naturalHeight * k;
+      g.drawImage(img, x + (size - w) / 2, y + (size - h) / 2, w, h);
+      return;
+    }
     g.save();
     shapePath(part.shape, x, y, size);
     g.clip();
@@ -65,17 +76,11 @@ async function composeNotificationImage(spec) {
     await draw(spec.main, 0, 0, SIZE);
     return canvas.toDataURL('image/png');
   }
-  // Main image top-left, corner badge bottom-right with a white ring around it.
+  // Main image top-left, corner badge bottom-right, drawn bare on top.
   const badge = Math.round(SIZE * 0.44);
-  const ring = Math.round(SIZE * 0.03);
   const mainSize = SIZE - Math.round(badge * 0.28);
   await draw(spec.main, 0, 0, mainSize);
   const bx = SIZE - badge;
-  g.save();
-  shapePath(spec.corner.shape, bx - ring, bx - ring, badge + ring * 2);
-  g.fillStyle = '#fff';
-  g.fill();
-  g.restore();
-  await draw(spec.corner, bx, bx, badge);
+  await draw(spec.corner, bx, bx, badge, true);
   return canvas.toDataURL('image/png');
 }
